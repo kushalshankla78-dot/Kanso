@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
 import {
   THEMES,
   ACCENTS,
@@ -40,6 +41,11 @@ import BookmarksBar from './components/BookmarksBar';
 import HistoryModal from './components/HistoryModal';
 import SettingsModal from './components/SettingsModal';
 import ShortcutsModal from './components/ShortcutsModal';
+import ReaderModal from './components/ReaderModal';
+import PasswordModal from './components/PasswordModal';
+import TabSearchModal from './components/TabSearchModal';
+import PageToolsModal from './components/PageToolsModal';
+import OfflineDinoGame from './components/OfflineDinoGame';
 import AuthModal from './components/AuthModal';
 import AdminModal from './components/AdminModal';
 import {
@@ -68,13 +74,46 @@ function makeTab(workspaceId, url = 'kanso://newtab', isPrivate = false) {
 }
 
 export default function App() {
-  const [themeId, setThemeId] = useState(() => localStorage.getItem('kanso_theme') || 'liquidDark');
+  const [themeId, setThemeId] = useState(() => localStorage.getItem('kanso_theme') || 'liquidLight');
   const [accentId, setAccentId] = useState(() => localStorage.getItem('kanso_accent') || 'blue');
-  const [fontId, setFontId] = useState(() => localStorage.getItem('kanso_font') || 'syne');
-  const [wallpaperId, setWallpaperId] = useState(() => localStorage.getItem('kanso_wallpaper') || WALLPAPERS[0].id);
+  const [fontId, setFontId] = useState(() => localStorage.getItem('kanso_font') || 'outfit');
+  const [wallpaperId, setWallpaperId] = useState(
+    () =>
+      localStorage.getItem('kanso_wallpaper') ||
+      WALLPAPERS.find((w) => w.name === 'Charcoal Velvet')?.id ||
+      WALLPAPERS[0].id
+  );
   const [customWallpaperUrl, setCustomWallpaperUrl] = useState(() => localStorage.getItem('kanso_custom_wp') || '');
-  const [glassOpacity, setGlassOpacity] = useState(() => Number(localStorage.getItem('kanso_glass_opacity') || 55));
+  const [glassOpacity, setGlassOpacity] = useState(() => Number(localStorage.getItem('kanso_glass_opacity') || 90));
   const [ambientGlow, setAmbientGlow] = useState(() => localStorage.getItem('kanso_ambient') !== 'false');
+  const [showDock, setShowDock] = useState(() => localStorage.getItem('kanso_show_dock') === 'true');
+  const [searchEngineId, setSearchEngineId] = useState(() => localStorage.getItem('kanso_search_engine') || 'google');
+  const [musicWidgetMode, setMusicWidgetMode] = useState(() => localStorage.getItem('kanso_music_widget') || 'spotify');
+  const [sleepingTabs, setSleepingTabs] = useState(() => localStorage.getItem('kanso_sleeping_tabs') !== 'false');
+  const [antiFingerprint, setAntiFingerprint] = useState(() => localStorage.getItem('kanso_anti_fp') !== 'false');
+  const [cookieBlocker, setCookieBlocker] = useState(() => localStorage.getItem('kanso_cookie_block') !== 'false');
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [readerArticle, setReaderArticle] = useState({ title: '', content: '', url: '' });
+  const [passwordsOpen, setPasswordsOpen] = useState(false);
+  const [passwords, setPasswords] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_passwords');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [tabSearchOpen, setTabSearchOpen] = useState(false);
+  const [pageToolsOpen, setPageToolsOpen] = useState(false);
+  const [hoverTargetUrl, setHoverTargetUrl] = useState('');
+  const [clipboardHistory, setClipboardHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_clipboard');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('kanso_gemini_key') || '');
 
   const [shortcuts, setShortcuts] = useState(() => {
@@ -92,7 +131,16 @@ export default function App() {
     Object.fromEntries(DEFAULT_WORKSPACES.map((w) => [w.id, 0]))
   );
 
-  const [tabs, setTabs] = useState(() => [makeTab(DEFAULT_WORKSPACES[0].id, 'kanso://newtab')]);
+  const [tabs, setTabs] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_session_tabs');
+      const parsed = saved ? JSON.parse(saved) : null;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((t) => ({ ...makeTab(t.workspaceId, t.url, false), ...t, loading: false, sleeping: false }));
+      }
+    } catch {}
+    return [makeTab(DEFAULT_WORKSPACES[0].id, 'kanso://newtab')];
+  });
   const [closedTabs, setClosedTabs] = useState([]);
   const [activeTabId, setActiveTabId] = useState(() => tabs[0]?.id);
   const [splitTabId, setSplitTabId] = useState(null);
@@ -221,6 +269,82 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('kanso_ambient', String(ambientGlow));
   }, [ambientGlow]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_show_dock', String(showDock));
+  }, [showDock]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_search_engine', searchEngineId);
+  }, [searchEngineId]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_music_widget', musicWidgetMode);
+  }, [musicWidgetMode]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_sleeping_tabs', String(sleepingTabs));
+  }, [sleepingTabs]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_anti_fp', String(antiFingerprint));
+  }, [antiFingerprint]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_cookie_block', String(cookieBlocker));
+  }, [cookieBlocker]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_passwords', JSON.stringify(passwords));
+  }, [passwords]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_clipboard', JSON.stringify(clipboardHistory.slice(0, 15)));
+  }, [clipboardHistory]);
+
+  // Persist open non-private tabs for "Continue where you left off"
+  useEffect(() => {
+    const clean = tabs
+      .filter((t) => !t.isPrivate)
+      .map(({ id, workspaceId, url, title, pinned, tagColor }) => ({ id, workspaceId, url, title, pinned, tagColor }));
+    localStorage.setItem('kanso_session_tabs', JSON.stringify(clean));
+  }, [tabs]);
+
+  // Bottom-left link hover preview
+  useEffect(() => {
+    const off = window.kansoAPI?.onTargetUrl?.(({ url }) => setHoverTargetUrl(url || ''));
+    return () => off?.();
+  }, []);
+
+  // Wake active tab and update lastActiveAt; sleep inactive background tabs after 5 mins
+  useEffect(() => {
+    if (!activeTabId) return;
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTabId ? { ...t, sleeping: false, lastActiveAt: Date.now() } : t
+      )
+    );
+  }, [activeTabId]);
+
+  useEffect(() => {
+    if (!sleepingTabs) {
+      setTabs((prev) => prev.map((t) => (t.sleeping ? { ...t, sleeping: false } : t)));
+      return;
+    }
+    const id = setInterval(() => {
+      const now = Date.now();
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id === activeTabId || t.id === splitTabId || t.url === 'kanso://newtab' || t.sleeping) {
+            return t;
+          }
+          const last = t.lastActiveAt || now;
+          return now - last > 5 * 60 * 1000 ? { ...t, sleeping: true } : t;
+        })
+      );
+    }, 60000);
+    return () => clearInterval(id);
+  }, [sleepingTabs, activeTabId, splitTabId]);
 
   useEffect(() => {
     localStorage.setItem('kanso_wallpaper', wallpaperId);
@@ -694,6 +818,9 @@ export default function App() {
       case 'open-history':
         setHistoryOpen((h) => !h);
         break;
+      case 'tab-search':
+        setTabSearchOpen((s) => !s);
+        break;
       case 'toggle-downloads':
         toggleRightPanel('downloads');
         break;
@@ -809,7 +936,41 @@ export default function App() {
       });
     };
 
-    el.addEventListener('did-start-loading', () => updateTab(tabId, { loading: true }));
+    el.addEventListener('dom-ready', () => {
+      if (cookieBlocker) {
+        el.insertCSS(
+          `#onetrust-banner-sdk, .fc-consent-root, [id*="cookie-banner"], [class*="cookie-banner"], [id*="CookieConsent"], .qc-cmp2-container, .adsbygoogle, ins.adsbygoogle, [id^="google_ads_iframe"] { display: none !important; }`
+        ).catch(() => {});
+      }
+      if (antiFingerprint) {
+        el.executeJavaScript(`
+          (() => {
+            if (window.__kansoFpShield) return;
+            window.__kansoFpShield = true;
+            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+            HTMLCanvasElement.prototype.toDataURL = function(...args) {
+              try {
+                const ctx = this.getContext('2d');
+                if (ctx && this.width > 0 && this.height > 0) {
+                  ctx.fillStyle = 'rgba(0,0,0,0.001)';
+                  ctx.fillRect(0, 0, 1, 1);
+                }
+              } catch {}
+              return origToDataURL.apply(this, args);
+            };
+          })();
+        `).catch(() => {});
+      }
+    });
+
+    el.addEventListener('did-start-loading', () => updateTab(tabId, { loading: true, offline: false }));
+    el.addEventListener('did-fail-load', (e) => {
+      if (e.errorCode === -106 || e.errorDescription === 'ERR_INTERNET_DISCONNECTED') {
+        updateTab(tabId, { loading: false, offline: true });
+      }
+    });
+    el.addEventListener('media-started-playing', () => updateTab(tabId, { audible: true }));
+    el.addEventListener('media-paused', () => updateTab(tabId, { audible: false }));
     el.addEventListener('did-stop-loading', async () => {
       updateTab(tabId, { loading: false });
       syncNav();
@@ -853,6 +1014,54 @@ export default function App() {
     } catch {
       return '';
     }
+  };
+
+  const handleOpenReader = async () => {
+    if (!activeTab || activeTab.url === 'kanso://newtab') return;
+    const wv = webviewRefs.current[activeTab.id];
+    if (!wv) return;
+    try {
+      const data = await wv.executeJavaScript(`
+        (() => {
+          const root = document.querySelector('article, main, [role="main"]') || document.body;
+          const paragraphs = Array.from(root.querySelectorAll('h1, h2, h3, p, li'))
+            .map((el) => el.innerText.trim())
+            .filter((t) => t.length > 25);
+          const content = paragraphs.length ? paragraphs.join('\\n\\n') : (document.body?.innerText || '');
+          return { title: document.title || '', content: content.slice(0, 25000) };
+        })()
+      `);
+      setReaderArticle({
+        title: data?.title || activeTab.title || 'Reader View',
+        content: data?.content || '',
+        url: activeTab.url,
+      });
+      setReaderOpen(true);
+    } catch {}
+  };
+
+  const handleAutofillPassword = async (username, password) => {
+    if (!activeTab || activeTab.url === 'kanso://newtab') return;
+    const wv = webviewRefs.current[activeTab.id];
+    if (!wv) return;
+    try {
+      await wv.executeJavaScript(`
+        (() => {
+          const setVal = (el, val) => {
+            if (!el) return;
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+            if (setter) setter.call(el, val);
+            else el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+          const userEl = document.querySelector('input[type="email"], input[name*="user" i], input[name*="email" i], input[autocomplete="username"], input[type="text"]');
+          const passEl = document.querySelector('input[type="password"]');
+          setVal(userEl, ${JSON.stringify(username)});
+          setVal(passEl, ${JSON.stringify(password)});
+        })()
+      `);
+    } catch {}
   };
 
   const extractAllTabsText = async () => {
@@ -960,6 +1169,125 @@ export default function App() {
     }
   };
 
+  const handleCopyCleanUrl = (rawUrl) => {
+    try {
+      const u = new URL(rawUrl);
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'mc_cid', 'mc_eid'].forEach((p) => u.searchParams.delete(p));
+      const clean = u.toString();
+      navigator.clipboard?.writeText(clean);
+      setClipboardHistory((prev) => [clean, ...prev.filter((x) => x !== clean)].slice(0, 15));
+    } catch {
+      navigator.clipboard?.writeText(rawUrl);
+    }
+  };
+
+  const handleCaptureScreenshot = async () => {
+    if (!activeTab || activeTab.url === 'kanso://newtab') return false;
+    const wv = webviewRefs.current[activeTab.id];
+    const wcId = wv?.getWebContentsId?.();
+    const res = await window.kansoAPI?.capturePage?.(wcId);
+    return Boolean(res?.ok);
+  };
+
+  const handleTogglePiP = async () => {
+    if (!activeTab || activeTab.url === 'kanso://newtab') return;
+    const wv = webviewRefs.current[activeTab.id];
+    if (!wv) return;
+    try {
+      await wv.executeJavaScript(`
+        (() => {
+          const v = document.querySelector('video');
+          if (!v) return;
+          if (document.pictureInPictureElement) document.exitPictureInPicture();
+          else v.requestPictureInPicture?.();
+        })()
+      `);
+    } catch {}
+  };
+
+  const handleToggleForceDark = (tabId) => {
+    const target = tabsRef.current.find((t) => t.id === tabId);
+    const next = !target?.forceDark;
+    updateTab(tabId, { forceDark: next });
+    const wv = webviewRefs.current[tabId];
+    if (!wv) return;
+    if (next) {
+      wv.executeJavaScript(`
+        (() => {
+          if (document.getElementById('kanso-force-dark')) return;
+          const st = document.createElement('style');
+          st.id = 'kanso-force-dark';
+          st.textContent = 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111 !important; } img, video, picture, canvas, iframe { filter: invert(1) hue-rotate(180deg) !important; }';
+          document.head.appendChild(st);
+        })()
+      `).catch(() => {});
+    } else {
+      wv.executeJavaScript(`document.getElementById('kanso-force-dark')?.remove()`).catch(() => {});
+    }
+  };
+
+  const handleToggleMobileView = (tabId) => {
+    const target = tabsRef.current.find((t) => t.id === tabId);
+    updateTab(tabId, { mobileView: !target?.mobileView });
+  };
+
+  const handleTogglePinTab = (tabId) => {
+    const t = tabsRef.current.find((x) => x.id === tabId);
+    updateTab(tabId, { pinned: !t?.pinned, sleeping: false });
+  };
+
+  const handleToggleMuteTab = (tabId) => {
+    const t = tabsRef.current.find((x) => x.id === tabId);
+    const next = !t?.muted;
+    updateTab(tabId, { muted: next });
+    try { webviewRefs.current[tabId]?.setAudioMuted?.(next); } catch {}
+  };
+
+  const handleDuplicateTab = (tabId) => {
+    const t = tabsRef.current.find((x) => x.id === tabId);
+    if (!t) return;
+    const dup = makeTab(t.workspaceId, t.url, Boolean(t.isPrivate));
+    dup.title = t.title;
+    setTabs((prev) => [...prev, dup]);
+    setActiveTabId(dup.id);
+  };
+
+  const handleReorderTabs = (fromId, toId) => {
+    setTabs((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === fromId);
+      const toIdx = prev.findIndex((t) => t.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleCloseOtherTabs = (keepId) => {
+    setTabs((prev) => prev.filter((t) => t.id === keepId || t.pinned || t.workspaceId !== activeWorkspaceId));
+    setActiveTabId(keepId);
+  };
+
+  const handleMuteOtherTabs = (keepId) => {
+    setTabs((prev) =>
+      prev.map((t) => {
+        if (t.id !== keepId && t.workspaceId === activeWorkspaceId) {
+          try { webviewRefs.current[t.id]?.setAudioMuted?.(true); } catch {}
+          return { ...t, muted: true };
+        }
+        return t;
+      })
+    );
+  };
+
+  const TAG_COLORS = [null, '#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2'];
+  const handleCycleTabColor = (tabId) => {
+    const t = tabsRef.current.find((x) => x.id === tabId);
+    const idx = TAG_COLORS.indexOf(t?.tagColor || null);
+    updateTab(tabId, { tagColor: TAG_COLORS[(idx + 1) % TAG_COLORS.length] });
+  };
+
   const renderTabSurface = (tab) => {
     if (!tab) return null;
     if (tab.url === 'kanso://newtab') {
@@ -976,24 +1304,59 @@ export default function App() {
           onRemoveShortcut={(id) => setShortcuts((prev) => prev.filter((s) => s.id !== id))}
           onNavigate={(url) => updateTab(tab.id, { url, title: url })}
           onToggleRightPanel={toggleRightPanel}
+          historyItems={localHistory}
+          searchEngineId={searchEngineId}
+          onOpenHistory={() => setHistoryOpen(true)}
+          musicWidgetMode={musicWidgetMode}
+          onChangeMusicWidgetMode={setMusicWidgetMode}
           spotifyState={spotifyState}
           onSpotifyConnect={handleSpotifyConnect}
           onSpotifyDisconnect={handleSpotifyDisconnect}
           onSpotifyControl={handleSpotifyControl}
           onSetSpotifyEmbedUrl={setSpotifyEmbedUrl}
           onOpenSpotifyWeb={() => openNewTab('https://open.spotify.com')}
+          onOpenAppleMusicWeb={() => openNewTab('https://music.apple.com')}
+        />
+      );
+    }
+    if (tab.sleeping) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className={`text-sm font-medium ${theme.textPrimary}`}>This tab is sleeping to save RAM</p>
+          <button
+            onClick={() => updateTab(tab.id, { sleeping: false, lastActiveAt: Date.now() })}
+            className="px-4 py-2 rounded-full text-xs font-medium text-white"
+            style={{ backgroundColor: accent.hex }}
+          >
+            Wake Tab
+          </button>
+        </div>
+      );
+    }
+    if (tab.offline) {
+      return (
+        <OfflineDinoGame
+          theme={theme}
+          accent={accent}
+          url={tab.url}
+          onRetry={() => {
+            updateTab(tab.id, { offline: false, loading: true });
+            webviewRefs.current[tab.id]?.reload();
+          }}
         />
       );
     }
     return (
-      <webview
-        key={tab.isPrivate ? `${tab.id}-priv` : tab.id}
-        ref={(el) => bindWebviewEvents(tab.id, el)}
-        src={tab.url}
-        partition={tab.isPrivate ? 'kanso-incognito' : 'persist:kanso'}
-        className="w-full h-full bg-white"
-        allowpopups="true"
-      />
+      <div className={`w-full h-full flex justify-center ${tab.mobileView ? 'bg-black/60 py-4' : ''}`}>
+        <webview
+          key={tab.isPrivate ? `${tab.id}-priv` : tab.id}
+          ref={(el) => bindWebviewEvents(tab.id, el)}
+          src={tab.url}
+          partition={tab.isPrivate ? 'kanso-incognito' : 'persist:kanso'}
+          className={tab.mobileView ? 'w-[390px] h-full rounded-3xl overflow-hidden shadow-2xl bg-white' : 'w-full h-full bg-white'}
+          allowpopups="true"
+        />
+      </div>
     );
   };
 
@@ -1056,10 +1419,11 @@ export default function App() {
         currentUser={currentUser}
         onOpenAuth={() => setAuthOpen(true)}
         onNewPrivateTab={() => openNewTab('kanso://newtab', true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onShuffleWallpaper={handleShuffleWallpaper}
-        onToggleLightDark={toggleLightDark}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenReader={handleOpenReader}
+        onOpenPasswords={() => setPasswordsOpen(true)}
+        onOpenPageTools={() => setPageToolsOpen(true)}
+        onBackContext={() => setHistoryOpen(true)}
         onReplayIntro={() => setShowOpening(true)}
       />
 
@@ -1110,6 +1474,14 @@ export default function App() {
               onSetSplitTab={setSplitTabId}
               onOpenUrlInNewTab={openNewTab}
               onToggleRightPanel={toggleRightPanel}
+              onOpenTabSearch={() => setTabSearchOpen(true)}
+              onTogglePinTab={handleTogglePinTab}
+              onToggleMuteTab={handleToggleMuteTab}
+              onDuplicateTab={handleDuplicateTab}
+              onReorderTabs={handleReorderTabs}
+              onCloseOtherTabs={handleCloseOtherTabs}
+              onMuteOtherTabs={handleMuteOtherTabs}
+              onCycleTabColor={handleCycleTabColor}
               backendOnline={backendOnline}
               mobileCount={mobileCount}
             />
@@ -1151,6 +1523,14 @@ export default function App() {
                 onSetSplitTab={setSplitTabId}
                 onOpenUrlInNewTab={openNewTab}
                 onToggleRightPanel={toggleRightPanel}
+                onOpenTabSearch={() => setTabSearchOpen(true)}
+                onTogglePinTab={handleTogglePinTab}
+                onToggleMuteTab={handleToggleMuteTab}
+                onDuplicateTab={handleDuplicateTab}
+                onReorderTabs={handleReorderTabs}
+                onCloseOtherTabs={handleCloseOtherTabs}
+                onMuteOtherTabs={handleMuteOtherTabs}
+                onCycleTabColor={handleCycleTabColor}
                 backendOnline={backendOnline}
                 mobileCount={mobileCount}
               />
@@ -1274,36 +1654,58 @@ export default function App() {
           </div>
         )}
 
-        {/* Floating macOS/visionOS Glass Dock (always visible on New Tab; hover bottom edge on websites) */}
-        <div
-          onMouseEnter={() => setDockHover(true)}
-          onMouseLeave={() => setDockHover(false)}
-          className="absolute bottom-0 left-0 right-0 z-30 flex justify-center pb-3 pt-4 pointer-events-none"
-        >
+        {/* Bottom-Left Link Hover Preview Pill */}
+        {hoverTargetUrl && (
           <div
-            className={`transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isNewTab || dockHover
-                ? 'opacity-100 translate-y-0 pointer-events-auto'
-                : 'opacity-0 translate-y-6 pointer-events-none'
-            }`}
+            className={`pointer-events-none fixed bottom-2 left-3 z-40 max-w-md px-3 py-1 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} text-[11px] truncate ${theme.textPrimary} shadow-lg`}
           >
-            <FloatingDock
-              theme={theme}
-              accent={accent}
-              rightPanel={rightPanel}
-              splitEnabled={Boolean(splitTabId)}
-              onNewTab={() => openNewTab('kanso://newtab', false)}
-              onNewPrivateTab={() => openNewTab('kanso://newtab', true)}
-              onOpenPalette={() => setPaletteOpen(true)}
-              onToggleSplit={toggleSplitView}
-              onToggleRightPanel={toggleRightPanel}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
+            {hoverTargetUrl}
           </div>
-          {!isNewTab && !dockHover && (
-            <div className="pointer-events-auto absolute bottom-0 w-44 h-3" />
-          )}
-        </div>
+        )}
+
+        {/* Smooth Scroll-to-Top Floating Button on Websites */}
+        {!isNewTab && (
+          <button
+            onClick={() => webviewRefs.current[activeTab?.id]?.executeJavaScript('window.scrollTo({ top: 0, behavior: "smooth" })').catch(() => {})}
+            title="Scroll to Top"
+            className={`fixed bottom-4 right-4 z-30 w-9 h-9 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} ${theme.surfaceHover} ${theme.textPrimary} flex items-center justify-center shadow-lg transition hover:scale-110`}
+          >
+            <ArrowUp className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Floating macOS/visionOS Glass Dock (hidden by default; toggleable in Settings) */}
+        {showDock && (
+          <div
+            onMouseEnter={() => setDockHover(true)}
+            onMouseLeave={() => setDockHover(false)}
+            className="absolute bottom-0 left-0 right-0 z-30 flex justify-center pb-3 pt-4 pointer-events-none"
+          >
+            <div
+              className={`transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isNewTab || dockHover
+                  ? 'opacity-100 translate-y-0 pointer-events-auto'
+                  : 'opacity-0 translate-y-6 pointer-events-none'
+              }`}
+            >
+              <FloatingDock
+                theme={theme}
+                accent={accent}
+                rightPanel={rightPanel}
+                splitEnabled={Boolean(splitTabId)}
+                onNewTab={() => openNewTab('kanso://newtab', false)}
+                onNewPrivateTab={() => openNewTab('kanso://newtab', true)}
+                onOpenPalette={() => setPaletteOpen(true)}
+                onToggleSplit={toggleSplitView}
+                onToggleRightPanel={toggleRightPanel}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            </div>
+            {!isNewTab && !dockHover && (
+              <div className="pointer-events-auto absolute bottom-0 w-44 h-3" />
+            )}
+          </div>
+        )}
       </div>
 
       <CommandPalette
@@ -1340,14 +1742,31 @@ export default function App() {
         onChangeGlassOpacity={setGlassOpacity}
         sidebarPinned={sidebarPinned}
         onToggleSidebarPin={setSidebarPinned}
+        showDock={showDock}
+        onToggleShowDock={setShowDock}
         ambientGlow={ambientGlow}
         onToggleAmbientGlow={setAmbientGlow}
         bookmarksBarOpen={bookmarksBarOpen}
         onToggleBookmarksBar={setBookmarksBarOpen}
         adBlock={adBlock}
         onToggleAdBlock={setAdBlock}
+        antiFingerprint={antiFingerprint}
+        onToggleAntiFingerprint={setAntiFingerprint}
+        cookieBlocker={cookieBlocker}
+        onToggleCookieBlocker={setCookieBlocker}
+        sleepingTabs={sleepingTabs}
+        onToggleSleepingTabs={setSleepingTabs}
         splitEnabled={Boolean(splitTabId)}
         onToggleSplit={toggleSplitView}
+        searchEngineId={searchEngineId}
+        onSelectSearchEngine={setSearchEngineId}
+        musicWidgetMode={musicWidgetMode}
+        onChangeMusicWidgetMode={setMusicWidgetMode}
+        passwordCount={passwords.length}
+        onOpenPasswords={() => setPasswordsOpen(true)}
+        onClearHistory={() => setLocalHistory([])}
+        onClearDownloads={() => setDownloads([])}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         geminiKey={geminiKey}
         onChangeGeminiKey={setGeminiKey}
       />
@@ -1367,6 +1786,56 @@ export default function App() {
         onClose={() => setShortcutsOpen(false)}
         theme={theme}
         accent={accent}
+      />
+
+      <ReaderModal
+        isOpen={readerOpen}
+        onClose={() => setReaderOpen(false)}
+        theme={theme}
+        accent={accent}
+        article={readerArticle}
+      />
+
+      <PasswordModal
+        isOpen={passwordsOpen}
+        onClose={() => setPasswordsOpen(false)}
+        theme={theme}
+        accent={accent}
+        activeUrl={activeTab?.url}
+        passwords={passwords}
+        onAddPassword={(item) => setPasswords((prev) => [item, ...prev])}
+        onDeletePassword={(id) => setPasswords((prev) => prev.filter((p) => p.id !== id))}
+        onAutofill={handleAutofillPassword}
+      />
+
+      <TabSearchModal
+        isOpen={tabSearchOpen}
+        onClose={() => setTabSearchOpen(false)}
+        theme={theme}
+        accent={accent}
+        tabs={tabs}
+        closedTabs={closedTabs}
+        workspaces={workspaces}
+        onSelectTab={(tabId, wsId) => {
+          setActiveWorkspaceId(wsId);
+          setActiveTabId(tabId);
+        }}
+        onReopenClosed={(closed) => openNewTab(closed.url, Boolean(closed.isPrivate))}
+      />
+
+      <PageToolsModal
+        isOpen={pageToolsOpen}
+        onClose={() => setPageToolsOpen(false)}
+        theme={theme}
+        accent={accent}
+        activeTab={activeTab}
+        clipboardHistory={clipboardHistory}
+        onCopyCleanUrl={handleCopyCleanUrl}
+        onCaptureScreenshot={handleCaptureScreenshot}
+        onTogglePiP={handleTogglePiP}
+        onToggleForceDark={handleToggleForceDark}
+        onToggleMobileView={handleToggleMobileView}
+        onNavigate={(url) => navigateActiveTab(url)}
       />
 
       <AuthModal

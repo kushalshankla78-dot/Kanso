@@ -1,6 +1,6 @@
 {
   "name": "kanso-browser",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Kanso — AI-native, spatial Liquid Glass cross-device browser",
   "author": "Kushal",
   "main": "electron/main.cjs",

@@ -1,8 +1,8 @@
 // Update these two values once your GitHub repo & Render backend are live:
 window.KANSO_CONFIG = {
   githubRepo: 'kushalshankla78-dot/Kanso',
-  exeName: 'Kanso-Setup-0.3.1.exe',
+  exeName: 'Kanso-Setup-0.3.2.exe',
   apkName: 'Kanso.apk',
-  version: 'v0.3.1',
+  version: 'v0.3.2',
   cloudBackendUrl: 'https://kanso-cloud-backend.onrender.com',
 };

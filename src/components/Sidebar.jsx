@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, X, Globe, Smartphone, Sparkles, UploadCloud, Columns2, Pin, PinOff, Shield } from 'lucide-react';
+import { Plus, X, Globe, Smartphone, Sparkles, UploadCloud, Columns2, Pin, PinOff, Shield, Search, Volume2, VolumeX, Copy } from 'lucide-react';
 import { PINNED_ESSENTIALS } from '../data/defaults';
 import KansoLogo from './KansoLogo';
 
@@ -22,13 +22,25 @@ export default function Sidebar({
   onSetSplitTab,
   onOpenUrlInNewTab,
   onToggleRightPanel,
+  onOpenTabSearch,
+  onTogglePinTab,
+  onToggleMuteTab,
+  onDuplicateTab,
+  onReorderTabs,
+  onCloseOtherTabs,
+  onMuteOtherTabs,
+  onCycleTabColor,
   backendOnline,
   mobileCount,
 }) {
   const [addingWs, setAddingWs] = useState(false);
   const [wsName, setWsName] = useState('');
+  const [dragTabId, setDragTabId] = useState(null);
+  const [tabMenu, setTabMenu] = useState(null);
 
-  const workspaceTabs = tabs.filter((t) => t.workspaceId === activeWorkspaceId);
+  const workspaceTabs = tabs
+    .filter((t) => t.workspaceId === activeWorkspaceId)
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
   const handleCreateWs = (e) => {
     e.preventDefault();
@@ -52,7 +64,7 @@ export default function Sidebar({
               <span className={`font-display text-sm font-bold tracking-wide block leading-none ${theme.textPrimary}`}>
                 Kanso
               </span>
-              <span className={`text-[10px] ${theme.textMuted}`}>Spatial Liquid OS</span>
+              <span className={`text-[10px] ${theme.textMuted}`}>Clarity, in motion.</span>
             </div>
           </div>
           <button
@@ -149,6 +161,13 @@ export default function Sidebar({
             </span>
             <div className="flex items-center gap-1">
               <button
+                onClick={onOpenTabSearch}
+                className={`p-1 rounded-full ${theme.surfaceHover} ${theme.textMuted}`}
+                title="Search Open & Closed Tabs (Ctrl+Shift+A)"
+              >
+                <Search className="w-3 h-3" />
+              </button>
+              <button
                 onClick={onNewPrivateTab}
                 className={`p-1 rounded-full ${theme.surfaceHover} text-[#bf5af2]`}
                 title="New Private Tab (Ctrl+Shift+N)"
@@ -166,21 +185,42 @@ export default function Sidebar({
             </div>
           </div>
 
-          <div className="space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="space-y-1.5 overflow-y-auto pr-0.5 relative">
             {workspaceTabs.map((tab) => {
               const isActive = tab.id === activeTabId;
               const isSplit = tab.id === splitTabId;
               return (
                 <div
                   key={tab.id}
+                  draggable
+                  onDragStart={() => setDragTabId(tab.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragTabId && dragTabId !== tab.id) onReorderTabs?.(dragTabId, tab.id);
+                    setDragTabId(null);
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                      onCloseTab(tab.id);
+                    }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setTabMenu({ tab, x: e.clientX, y: e.clientY });
+                  }}
                   onClick={() => onSelectTab(tab.id)}
+                  title={`${tab.title || 'New Tab'}${tab.sleeping ? ' • Sleeping (RAM Saved)' : ' • Active'}${tab.muted ? ' • Muted' : ''}`}
                   className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-2xl cursor-pointer transition-all border ${
                     isActive
                       ? `${theme.surfaceBg} ${theme.textPrimary} ${theme.border} shadow-md`
                       : `border-transparent ${theme.textMuted} ${theme.surfaceHover}`
-                  }`}
+                  } ${tab.sleeping ? 'opacity-55' : ''}`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
+                    {tab.tagColor && (
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: tab.tagColor }} />
+                    )}
                     {isActive && (
                       <span
                         className="w-1.5 h-4 rounded-full shrink-0"
@@ -198,9 +238,33 @@ export default function Sidebar({
                       <Globe className="w-3.5 h-3.5 shrink-0 opacity-60" />
                     )}
                     <span className="text-xs truncate">{tab.title || 'New Tab'}</span>
+                    {tab.pinned && <Pin className="w-2.5 h-2.5 shrink-0 opacity-70" />}
+                    {tab.sleeping && <span className="text-[10px] shrink-0">💤</span>}
                   </div>
 
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition shrink-0">
+                    {(tab.audible || tab.muted) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleMuteTab?.(tab.id);
+                        }}
+                        title={tab.muted ? 'Unmute Tab' : 'Mute Tab'}
+                        className="p-1 rounded-full hover:bg-white/15"
+                      >
+                        {tab.muted ? <VolumeX className="w-3 h-3 text-amber-400" /> : <Volume2 className="w-3 h-3 text-emerald-400" />}
+                      </button>
+                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDuplicateTab?.(tab.id);
+                      }}
+                      title="Duplicate Tab"
+                      className="p-1 rounded-full hover:bg-white/15"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
                     {!isActive && (
                       <button
                         onClick={(e) => {
@@ -213,21 +277,60 @@ export default function Sidebar({
                         <Columns2 className="w-3 h-3" />
                       </button>
                     )}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCloseTab(tab.id);
-                      }}
-                      title="Close Tab"
-                      className="p-1 rounded-full hover:bg-rose-500/20 hover:text-rose-400"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
+                    {!tab.pinned && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCloseTab(tab.id);
+                        }}
+                        title="Close Tab (Middle-click)"
+                        className="p-1 rounded-full hover:bg-rose-500/20 hover:text-rose-400"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {tabMenu && (
+            <div
+              className="fixed inset-0 z-50"
+              onClick={() => setTabMenu(null)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setTabMenu(null);
+              }}
+            >
+              <div
+                style={{ left: Math.min(tabMenu.x, window.innerWidth - 190), top: Math.min(tabMenu.y, window.innerHeight - 230) }}
+                className={`fixed w-44 p-1.5 rounded-2xl border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} shadow-2xl space-y-0.5 text-xs`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button onClick={() => { onTogglePinTab?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left ${theme.surfaceHover} ${theme.textPrimary}`}>
+                  {tabMenu.tab.pinned ? 'Unpin Tab' : 'Pin Tab'}
+                </button>
+                <button onClick={() => { onToggleMuteTab?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left ${theme.surfaceHover} ${theme.textPrimary}`}>
+                  {tabMenu.tab.muted ? 'Unmute Tab' : 'Mute Tab'}
+                </button>
+                <button onClick={() => { onDuplicateTab?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left ${theme.surfaceHover} ${theme.textPrimary}`}>
+                  Duplicate Tab
+                </button>
+                <button onClick={() => { onCycleTabColor?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left ${theme.surfaceHover} ${theme.textPrimary}`}>
+                  Cycle Color Tag
+                </button>
+                <div className={`my-1 border-t ${theme.border}`} />
+                <button onClick={() => { onMuteOtherTabs?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left ${theme.surfaceHover} ${theme.textPrimary}`}>
+                  Mute Other Tabs
+                </button>
+                <button onClick={() => { onCloseOtherTabs?.(tabMenu.tab.id); setTabMenu(null); }} className={`w-full px-3 py-1.5 rounded-xl text-left hover:bg-rose-500/20 text-rose-400`}>
+                  Close Other Tabs
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

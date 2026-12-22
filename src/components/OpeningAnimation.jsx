@@ -85,7 +85,7 @@ export default function OpeningAnimation({ theme, accentHex, onComplete }) {
           Kanso
         </h1>
         <p className={`font-sans text-[11px] font-medium tracking-[0.32em] uppercase mt-2 ${theme.textMuted}`}>
-          Spatial Liquid Browser
+          Clarity, in motion.
         </p>
       </div>
     </div>

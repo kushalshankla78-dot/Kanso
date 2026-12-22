@@ -1,5 +1,6 @@
-const { app, BrowserWindow, components, ipcMain, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, components, ipcMain, Menu, session, shell, webContents } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const fs = require('fs');
 const path = require('path');
 
 let mainWindow = null;
@@ -26,6 +27,14 @@ const AD_HOSTS = [
   'quantserve.com',
   'moatads.com',
   'zedo.com',
+  'hotjar.com',
+  'clarity.ms',
+  'mixpanel.com',
+  'segment.io',
+  'amplitude.com',
+  'cookielaw.org',
+  'onetrust.com',
+  'consensu.org',
 ];
 
 function mapInputToShortcut(input) {
@@ -43,6 +52,7 @@ function mapInputToShortcut(input) {
 
   if (ctrl && shift && key === 't') return { action: 'reopen-closed-tab' };
   if (ctrl && shift && key === 'n') return { action: 'new-private-tab' };
+  if (ctrl && shift && key === 'a') return { action: 'tab-search' };
   if (ctrl && shift && key === 'b') return { action: 'toggle-bookmarks-bar' };
   if (ctrl && shift && key === 'j') return { action: 'toggle-downloads' };
   if (ctrl && shift && input.key === 'Tab') return { action: 'prev-tab' };
@@ -207,20 +217,54 @@ app.on('web-contents-created', (_event, contents) => {
       }
     });
 
+    contents.on('update-target-url', (_e, url) => {
+      mainWindow?.webContents.send('kanso:target-url', { url: url || '' });
+    });
+
     // Chrome-style right-click context menu inside webpages
     contents.on('context-menu', (_e, params) => {
       const template = [];
       if (params.linkURL) {
+        template.push(
+          {
+            label: 'Open Link in New Kanso Tab',
+            click: () => mainWindow?.webContents.send('kanso:open-in-new-tab', params.linkURL),
+          },
+          {
+            label: 'Copy Clean Link (Strip Trackers)',
+            click: () => {
+              try {
+                const u = new URL(params.linkURL);
+                ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'mc_cid', 'mc_eid'].forEach((p) => u.searchParams.delete(p));
+                clipboard.writeText(u.toString());
+              } catch {
+                clipboard.writeText(params.linkURL);
+              }
+            },
+          }
+        );
+        template.push({ type: 'separator' });
+      }
+      if (params.hasImageContents && params.srcURL) {
         template.push({
-          label: 'Open Link in New Kanso Tab',
-          click: () => mainWindow?.webContents.send('kanso:open-in-new-tab', params.linkURL),
+          label: 'Save Image As...',
+          click: () => contents.downloadURL(params.srcURL),
         });
         template.push({ type: 'separator' });
       }
       if (params.isEditable) {
         template.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
       } else if (params.selectionText) {
+        const snippet = params.selectionText.trim().slice(0, 32);
         template.push({ role: 'copy' });
+        template.push({
+          label: `Search Google for "${snippet}${params.selectionText.trim().length > 32 ? '...' : ''}"`,
+          click: () =>
+            mainWindow?.webContents.send(
+              'kanso:open-in-new-tab',
+              `https://www.google.com/search?q=${encodeURIComponent(params.selectionText.trim())}`
+            ),
+        });
       }
       template.push(
         { type: 'separator' },
@@ -250,6 +294,19 @@ ipcMain.on('window:maximize', () => {
 });
 ipcMain.on('window:close', () => mainWindow?.close());
 ipcMain.handle('window:is-maximized', () => (mainWindow ? mainWindow.isMaximized() : false));
+ipcMain.handle('page:capture', async (_e, wcId) => {
+  try {
+    const wc = wcId ? webContents.fromId(wcId) : mainWindow?.webContents;
+    if (!wc) return { ok: false };
+    const image = await wc.capturePage();
+    const outPath = path.join(app.getPath('downloads'), `Kanso-Screenshot-${Date.now()}.png`);
+    fs.writeFileSync(outPath, image.toPNG());
+    shell.showItemInFolder(outPath);
+    return { ok: true, path: outPath };
+  } catch {
+    return { ok: false };
+  }
+});
 
 ipcMain.handle('private:clear', async () => {
   try {

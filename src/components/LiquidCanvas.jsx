@@ -29,7 +29,8 @@ export default function LiquidCanvas({ wallpaper, isLight, ambientGlow, accentHe
     resize();
     window.addEventListener('resize', resize);
 
-    const colors = wallpaper?.orbs?.length ? wallpaper.orbs : [accentHex, '#5e5ce6'];
+    const baseOrbs = wallpaper?.orbs?.length ? wallpaper.orbs : ['#5e5ce6', '#32ade6'];
+    const colors = accentHex ? [...baseOrbs, accentHex] : baseOrbs;
 
     const draw = (now) => {
       const t = (now - start) * 0.00035;

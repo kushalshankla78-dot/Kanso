@@ -3,181 +3,370 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kanso — AI-Native Spatial Liquid Browser</title>
+    <title>Kanso — Clarity, in motion.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
+        --bg: #e7ebf0;
+        --grid: rgba(15, 23, 42, 0.045);
+        --text: #111827;
+        --muted: #526071;
+        --glass-bg: rgba(255, 255, 255, 0.44);
+        --glass-strong: rgba(255, 255, 255, 0.62);
+        --glass-border: rgba(255, 255, 255, 0.72);
+        --rim-top: rgba(255, 255, 255, 0.92);
+        --rim-bottom: rgba(15, 23, 42, 0.08);
+        --shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.16), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
         --accent: #0a84ff;
-        --border: rgba(255, 255, 255, 0.1);
+        --spring: cubic-bezier(0.22, 1.22, 0.36, 1);
+        --ease: cubic-bezier(0.25, 1, 0.5, 1);
       }
+
+      body.dark {
+        --bg: #111318;
+        --grid: rgba(255, 255, 255, 0.04);
+        --text: #f5f5f7;
+        --muted: #9ca3af;
+        --glass-bg: rgba(34, 38, 48, 0.52);
+        --glass-strong: rgba(44, 49, 62, 0.68);
+        --glass-border: rgba(255, 255, 255, 0.14);
+        --rim-top: rgba(255, 255, 255, 0.24);
+        --rim-bottom: rgba(0, 0, 0, 0.45);
+        --shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.65), 0 4px 16px -4px rgba(0, 0, 0, 0.35);
+      }
+
       * {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
       }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
       body {
         min-height: 100vh;
-        background: #04060e;
-        color: #f4f4f5;
-        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        background-color: var(--bg);
+        background-image:
+          linear-gradient(to right, var(--grid) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+        background-size: 72px 72px;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
         overflow-x: hidden;
+        transition: background-color 480ms var(--ease), color 360ms var(--ease);
       }
-      canvas#bg {
+
+      /* Subtle ambient depth wash — zero neon blobs */
+      .studio-wash {
         position: fixed;
         inset: 0;
-        width: 100%;
-        height: 100%;
-        z-index: 0;
         pointer-events: none;
+        z-index: 0;
+        background:
+          radial-gradient(900px 540px at 20% 10%, rgba(255, 255, 255, 0.55), transparent 70%),
+          radial-gradient(800px 520px at 85% 80%, rgba(148, 163, 184, 0.24), transparent 70%);
+        transition: opacity 480ms var(--ease);
       }
+      body.dark .studio-wash {
+        background:
+          radial-gradient(900px 540px at 20% 10%, rgba(255, 255, 255, 0.05), transparent 70%),
+          radial-gradient(800px 520px at 85% 80%, rgba(10, 132, 255, 0.08), transparent 70%);
+      }
+
       .wrap {
         position: relative;
         z-index: 10;
-        max-width: 1060px;
+        max-width: 1040px;
         margin: 0 auto;
-        padding: 28px 20px 80px;
+        padding: 24px 20px 84px;
       }
-      .glass {
-        background: rgba(16, 20, 32, 0.56);
-        backdrop-filter: blur(32px) saturate(200%);
-        -webkit-backdrop-filter: blur(32px) saturate(200%);
-        border: 1px solid var(--border);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.48);
+
+      /* Authentic Apple Liquid Glass Surface */
+      .liquid-glass {
+        position: relative;
+        background: var(--glass-bg);
+        backdrop-filter: blur(28px) saturate(185%);
+        -webkit-backdrop-filter: blur(28px) saturate(185%);
+        border: 1px solid var(--glass-border);
+        box-shadow:
+          inset 0 1.5px 0 var(--rim-top),
+          inset 1px 0 0 rgba(255, 255, 255, 0.22),
+          inset 0 -1px 0 var(--rim-bottom),
+          var(--shadow);
+        transition:
+          transform 380ms var(--spring),
+          box-shadow 360ms var(--ease),
+          background 360ms var(--ease),
+          border-color 360ms var(--ease);
       }
+
+      /* Cursor-reactive specular highlight */
+      .liquid-glass::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 280ms ease;
+        background: radial-gradient(
+          260px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(255, 255, 255, 0.36),
+          transparent 68%
+        );
+      }
+      body.dark .liquid-glass::after {
+        background: radial-gradient(
+          260px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(255, 255, 255, 0.11),
+          transparent 68%
+        );
+      }
+      .liquid-glass:hover::after {
+        opacity: 1;
+      }
+
+      /* Floating Apple Navigation Bar */
       nav {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 12px 20px;
+        padding: 10px 14px 10px 20px;
         border-radius: 999px;
-        margin-bottom: 56px;
+        margin-bottom: 64px;
       }
+
       .brand {
         display: flex;
         align-items: center;
-        gap: 12px;
-        font-family: 'Syne', sans-serif;
-        font-weight: 700;
-        letter-spacing: 0.16em;
-        font-size: 16px;
+        gap: 10px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        font-size: 15px;
       }
+
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
       .nav-links {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 18px;
       }
+
       .nav-links a {
-        color: #d4d4d8;
+        color: var(--muted);
         text-decoration: none;
         font-size: 13px;
         font-weight: 500;
-        transition: color 0.2s;
+        transition: color 200ms ease;
       }
       .nav-links a:hover {
-        color: #fff;
+        color: var(--text);
       }
-      .hero {
-        text-align: center;
-        max-width: 740px;
-        margin: 0 auto 60px;
-      }
-      .badge {
+
+      /* Image-1 Inspired Apple Liquid Light/Dark Toggle */
+      .apple-toggle {
+        position: relative;
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 14px;
+        padding: 5px 14px 5px 6px;
         border-radius: 999px;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-strong);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        box-shadow:
+          inset 0 1.5px 0 var(--rim-top),
+          inset 0 -1px 0 var(--rim-bottom),
+          0 10px 24px -8px rgba(15, 23, 42, 0.22);
+        cursor: pointer;
+        color: var(--text);
         font-size: 12px;
-        color: #d4d4d8;
+        font-weight: 600;
+        transition: transform 280ms var(--spring), background 300ms var(--ease);
+      }
+      .apple-toggle:active {
+        transform: scale(0.95);
+      }
+      .toggle-droplet {
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(203, 213, 225, 0.65));
+        box-shadow:
+          inset 0 1px 1px #fff,
+          0 4px 10px rgba(15, 23, 42, 0.16);
+        transition: transform 420ms var(--spring), background 320ms ease;
+      }
+      body.dark .toggle-droplet {
+        background: linear-gradient(145deg, #334155, #1e293b);
+        box-shadow:
+          inset 0 1px 1px rgba(255, 255, 255, 0.25),
+          0 4px 10px rgba(0, 0, 0, 0.4);
+      }
+
+      /* Hero */
+      .hero {
+        text-align: center;
+        max-width: 720px;
+        margin: 0 auto 54px;
+      }
+
+      /* Image-4 Inspired Liquid Glass Droplet Pill */
+      .liquid-pill-wrap {
+        position: relative;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         margin-bottom: 22px;
       }
-      .dot {
-        width: 8px;
-        height: 8px;
+      .liquid-pill-stage {
+        filter: url(#liquid-goo);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .liquid-orb {
+        width: 44px;
+        height: 44px;
+        border-radius: 999px;
+        background: var(--glass-strong);
+        border: 1px solid var(--glass-border);
+        animation: orbFloat 5.5s var(--ease) infinite;
+      }
+      .liquid-capsule {
+        height: 44px;
+        padding: 0 22px;
+        border-radius: 999px;
+        background: var(--glass-strong);
+        border: 1px solid var(--glass-border);
+      }
+      .liquid-pill-label {
+        position: absolute;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text);
+        pointer-events: none;
+      }
+      .status-dot {
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
         background: #30d158;
-        box-shadow: 0 0 10px #30d158;
       }
+
+      @keyframes orbFloat {
+        0%, 100% { transform: translateX(0) scale(1); }
+        50% { transform: translateX(10px) scale(1.06); }
+      }
+
       h1 {
-        font-family: 'Syne', sans-serif;
-        font-size: clamp(2.4rem, 5.5vw, 4.1rem);
-        line-height: 1.06;
-        letter-spacing: -0.02em;
-        background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.65) 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
+        font-size: clamp(2.5rem, 5.5vw, 4.25rem);
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.035em;
         margin-bottom: 18px;
       }
+
       .subtitle {
-        font-size: 16px;
-        line-height: 1.65;
-        color: #a1a1aa;
-        margin-bottom: 34px;
+        font-size: 17px;
+        line-height: 1.6;
+        color: var(--muted);
+        max-width: 560px;
+        margin: 0 auto 36px;
       }
+
+      /* Download Cards */
       .download-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(275px, 1fr));
         gap: 16px;
-        max-width: 640px;
+        max-width: 660px;
         margin: 0 auto;
       }
+
       .dl-card {
-        border-radius: 26px;
-        padding: 22px;
+        border-radius: 28px;
+        padding: 24px;
         text-align: left;
-        transition: transform 0.25s, border-color 0.25s;
       }
       .dl-card:hover {
         transform: translateY(-4px);
-        border-color: rgba(10, 132, 255, 0.45);
       }
+
       .dl-title {
-        font-size: 17px;
-        font-weight: 700;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
         margin-bottom: 4px;
       }
       .dl-meta {
-        font-size: 12px;
-        color: #a1a1aa;
-        margin-bottom: 16px;
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 18px;
       }
+
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         width: 100%;
         padding: 12px 18px;
-        border-radius: 16px;
-        background: var(--accent);
-        color: #fff;
-        text-decoration: none;
+        border-radius: 999px;
         font-size: 13px;
         font-weight: 600;
-        box-shadow: 0 8px 24px rgba(10, 132, 255, 0.35);
-        transition: filter 0.2s;
+        text-decoration: none;
+        color: #fff;
+        background: var(--accent);
+        box-shadow: 0 10px 24px -6px rgba(10, 132, 255, 0.45);
+        transition: transform 260ms var(--spring), filter 200ms ease;
       }
       .btn:hover {
-        filter: brightness(1.1);
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+      }
+      .btn:active {
+        transform: scale(0.97);
       }
       .btn-secondary {
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid var(--border);
-        box-shadow: none;
+        background: var(--text);
+        color: var(--bg);
+        box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.25);
       }
+
       .qr-box {
         margin-top: 14px;
         display: flex;
         align-items: center;
         gap: 12px;
-        padding: 10px;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid var(--border);
+        padding: 10px 12px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.35);
+        border: 1px solid var(--glass-border);
+      }
+      body.dark .qr-box {
+        background: rgba(0, 0, 0, 0.24);
       }
       .qr-box img {
         width: 58px;
@@ -186,109 +375,280 @@
         background: #fff;
         padding: 4px;
       }
+
+      /* Image-2 / Image-3 Inspired Apple Window Showcase */
+      .showcase {
+        margin: 64px auto 56px;
+        border-radius: 32px;
+        padding: 16px;
+      }
+      .showcase-inner {
+        border-radius: 22px;
+        overflow: hidden;
+        border: 1px solid var(--glass-border);
+        display: grid;
+        grid-template-columns: 210px 1fr;
+        min-height: 290px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.42), rgba(226, 232, 240, 0.28));
+      }
+      body.dark .showcase-inner {
+        background: linear-gradient(135deg, rgba(28, 32, 42, 0.72), rgba(17, 20, 28, 0.65));
+      }
+      .mock-side {
+        padding: 16px;
+        border-right: 1px solid var(--glass-border);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .traffic {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .traffic span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      .mock-pill {
+        padding: 8px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .mock-pill.active {
+        background: var(--accent);
+        color: #fff;
+      }
+      .mock-main {
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 14px;
+      }
+      .mock-search {
+        width: 100%;
+        max-width: 400px;
+        padding: 11px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-strong);
+        font-size: 12px;
+        color: var(--muted);
+        text-align: left;
+      }
+      .mock-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+        max-width: 400px;
+      }
+      .mock-tile {
+        padding: 12px;
+        border-radius: 16px;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-bg);
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      /* Clean Feature Grid */
       .features {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 16px;
-        margin-top: 48px;
+        gap: 14px;
       }
       .feat {
         border-radius: 24px;
         padding: 22px;
       }
+      .feat:hover {
+        transform: translateY(-3px);
+      }
       .feat h3 {
         font-size: 15px;
-        margin-bottom: 8px;
-        color: #fff;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        margin-bottom: 6px;
       }
       .feat p {
         font-size: 13px;
         line-height: 1.55;
-        color: #a1a1aa;
+        color: var(--muted);
       }
+
+      /* Scroll Reveal Animation */
+      .reveal {
+        opacity: 0;
+        transform: translateY(18px);
+        transition: opacity 650ms var(--ease), transform 650ms var(--spring);
+      }
+      .reveal.in {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
       footer {
-        text-align: center;
         margin-top: 64px;
+        text-align: center;
         font-size: 12px;
-        color: #71717a;
+        color: var(--muted);
+      }
+
+      @media (max-width: 680px) {
+        .showcase-inner {
+          grid-template-columns: 1fr;
+        }
+        .mock-side {
+          display: none;
+        }
+        .nav-links {
+          display: none;
+        }
       }
     </style>
   </head>
   <body>
-    <canvas id="bg"></canvas>
+    <div class="studio-wash"></div>
+
+    <!-- SVG Gooey Filter for WWDC25 Liquid Glass Morph -->
+    <svg width="0" height="0" style="position: absolute;">
+      <defs>
+        <filter id="liquid-goo">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+          <feColorMatrix
+            in="blur"
+            mode="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+            result="goo"
+          />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
+      </defs>
+    </svg>
 
     <div class="wrap">
-      <nav class="glass">
+      <nav class="liquid-glass">
         <div class="brand">
-          <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
-            <path d="M 50.87 22.80 A 21 21 0 1 1 43.13 14.19" stroke="#e2e8f0" stroke-width="9.5" stroke-linecap="round" />
-            <circle cx="37.5" cy="40.5" r="6.2" fill="#0a84ff" />
+          <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="24" stroke="url(#kGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="116 32" />
+            <circle cx="32" cy="32" r="5" fill="#0a84ff" />
+            <defs>
+              <linearGradient id="kGrad" x1="8" y1="8" x2="56" y2="56">
+                <stop stop-color="#0a84ff" />
+                <stop offset="1" stop-color="#64748b" />
+              </linearGradient>
+            </defs>
           </svg>
           <span>KANSO</span>
         </div>
-        <div class="nav-links">
-          <a href="#download">Download</a>
-          <a id="githubLink" href="#" target="_blank">GitHub</a>
-          <a id="webBridgeLink" href="#" target="_blank">Mobile Web</a>
+
+        <div class="nav-right">
+          <div class="nav-links">
+            <a href="#download">Download</a>
+            <a id="githubLink" href="#" target="_blank">GitHub</a>
+            <a id="webBridgeLink" href="#" target="_blank">Mobile Web</a>
+          </div>
+
+          <button id="themeToggle" class="apple-toggle" type="button" aria-label="Toggle Light or Dark">
+            <span class="toggle-droplet" id="toggleIcon">☀️</span>
+            <span id="toggleText">Light</span>
+          </button>
         </div>
       </nav>
 
-      <section class="hero">
-        <div class="glass badge">
-          <span class="dot"></span>
-          <span id="versionLabel">v0.3.0 • Liquid Glass Edition</span>
+      <section class="hero reveal">
+        <div class="liquid-pill-wrap">
+          <div class="liquid-pill-stage">
+            <div class="liquid-orb"></div>
+            <div class="liquid-capsule" style="width: 220px;"></div>
+          </div>
+          <div class="liquid-pill-label">
+            <span class="status-dot"></span>
+            <span id="versionLabel">v0.3.1 • Clarity, in motion.</span>
+          </div>
         </div>
-        <h1>Browse in Liquid Glass.<br />Sync Everywhere.</h1>
+
+        <h1>Clarity, in motion.<br />Sync Everywhere.</h1>
         <p class="subtitle">
-          An AI-native spatial browser for Windows &amp; Android featuring TF-IDF RAG,
-          multi-tab research synthesis, semantic history search, and instant PC ↔ Phone remote control.
+          A calm, tactile browser for Windows and Android — built with Apple-inspired Liquid Glass,
+          local AI synthesis, and seamless PC-to-Phone sync.
         </p>
 
         <div id="download" class="download-grid">
-          <!-- Windows PC -->
-          <div class="glass dl-card">
+          <div class="liquid-glass dl-card">
             <div class="dl-title">Windows PC</div>
             <div class="dl-meta">Windows 10 / 11 (64-bit) • Installer (.exe)</div>
             <a id="winBtn" class="btn" href="#">Download for Windows</a>
           </div>
 
-          <!-- Android Mobile -->
-          <div class="glass dl-card">
+          <div class="liquid-glass dl-card">
             <div class="dl-title">Android Mobile</div>
             <div class="dl-meta">Android 10+ • Browse, Sync &amp; PC Remote (.apk)</div>
             <a id="apkBtn" class="btn btn-secondary" href="#">Download Android APK</a>
             <div class="qr-box">
               <img id="apkQr" alt="QR Code to download APK" />
-              <div style="font-size: 11px; color: #a1a1aa; line-height: 1.4;">
-                <strong style="color: #fff; display: block;">Scan on Phone</strong>
-                Download the Android APK directly.
+              <div style="font-size: 12px; color: var(--muted); line-height: 1.4;">
+                <strong style="color: var(--text); display: block;">Scan on Phone</strong>
+                Install the Android APK directly.
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="features">
-        <div class="glass feat">
-          <h3>✦ Kanso Mind AI</h3>
-          <p>Summarize any webpage, synthesize up to 5 open tabs at once, and cluster tabs automatically with TF-IDF + KMeans.</p>
+      <section class="liquid-glass showcase reveal">
+        <div class="showcase-inner">
+          <div class="mock-side">
+            <div class="traffic">
+              <span style="background: #ff5f57;"></span>
+              <span style="background: #febc2e;"></span>
+              <span style="background: #28c840;"></span>
+            </div>
+            <div class="mock-pill active">Study Workspace</div>
+            <div class="mock-pill">Code &amp; Docs</div>
+            <div class="mock-pill">Research Tabs</div>
+            <div class="mock-pill">Reader &amp; Notes</div>
+          </div>
+          <div class="mock-main">
+            <div style="font-size: 32px; font-weight: 700; letter-spacing: -0.03em;">12:30 PM</div>
+            <div class="mock-search">Search Google or jump to history...</div>
+            <div class="mock-grid">
+              <div class="mock-tile">Kanso Mind</div>
+              <div class="mock-tile">Drop Zone</div>
+              <div class="mock-tile">Spotify / Music</div>
+            </div>
+          </div>
         </div>
-        <div class="glass feat">
-          <h3>◎ Cross-Device Flow</h3>
-          <p>Push tabs between PC and phone in one tap, share files via Drop Zone, and control PC media remotely.</p>
+      </section>
+
+      <section class="features reveal">
+        <div class="liquid-glass feat">
+          <h3>Kanso Mind AI</h3>
+          <p>Summarize webpages, synthesize multiple open tabs, and search your history semantically.</p>
         </div>
-        <div class="glass feat">
-          <h3>◈ 100 Living Themes</h3>
-          <p>Cursor-reactive Apple Liquid Glass UI with Light/Dark modes, workspaces, split-screen, and Spotify sync.</p>
+        <div class="liquid-glass feat">
+          <h3>PC ↔ Phone Sync</h3>
+          <p>Push tabs, share files through Drop Zone, and control desktop media right from Android.</p>
         </div>
-        <div class="glass feat">
-          <h3>🛡 Private &amp; Hardened</h3>
-          <p>Ephemeral in-memory Private Tabs, built-in ad/tracker shield, bcrypt auth, and isolated user cloud sync.</p>
+        <div class="liquid-glass feat">
+          <h3>Liquid Glass UI</h3>
+          <p>100 living themes, 15 adaptive tint colors, squircle geometry, and spring-physics motion.</p>
+        </div>
+        <div class="liquid-glass feat">
+          <h3>Built-in Privacy</h3>
+          <p>Ad &amp; tracker shield, anti-fingerprinting, cookie-banner blocking, and private tabs.</p>
         </div>
       </section>
 
       <footer>
-        Kanso Browser • Built with Electron, React, FastAPI, Scikit-Learn &amp; React Native
+        Kanso • Clarity, in motion.
       </footer>
     </div>
 
@@ -299,7 +659,7 @@
       const winUrl = `${baseGh}/releases/latest/download/${cfg.exeName}`;
       const apkUrl = `${baseGh}/releases/latest/download/${cfg.apkName}`;
 
-      document.getElementById('versionLabel').textContent = `${cfg.version} • Liquid Glass Edition`;
+      document.getElementById('versionLabel').textContent = `${cfg.version} • Clarity, in motion.`;
       document.getElementById('githubLink').href = baseGh;
       document.getElementById('webBridgeLink').href = `${cfg.cloudBackendUrl}/mobile`;
       document.getElementById('winBtn').href = winUrl;
@@ -307,38 +667,35 @@
       document.getElementById('apkQr').src =
         `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(apkUrl)}`;
 
-      // Subtle 60fps Fluid Liquid Canvas
-      const canvas = document.getElementById('bg');
-      const ctx = canvas.getContext('2d');
-      function resize() {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-      }
-      resize();
-      window.addEventListener('resize', resize);
-      const orbs = ['#0a84ff', '#5e5ce6', '#bf5af2', '#00d2ff'];
-      function loop(now) {
-        const t = now * 0.0003;
-        const w = canvas.width, h = canvas.height;
-        ctx.fillStyle = '#04060e';
-        ctx.fillRect(0, 0, w, h);
-        ctx.globalCompositeOperation = 'screen';
-        orbs.forEach((c, i) => {
-          const cx = w * (0.5 + 0.3 * Math.sin(t + i * 1.7));
-          const cy = h * (0.5 + 0.28 * Math.cos(t * 0.8 + i * 1.9));
-          const r = Math.max(w, h) * 0.44;
-          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-          g.addColorStop(0, c + '55');
-          g.addColorStop(1, 'transparent');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.fill();
+      // Light / Dark Apple Liquid Toggle
+      const toggleBtn = document.getElementById('themeToggle');
+      const toggleIcon = document.getElementById('toggleIcon');
+      const toggleText = document.getElementById('toggleText');
+      toggleBtn.addEventListener('click', () => {
+        const isDark = document.body.classList.toggle('dark');
+        toggleIcon.textContent = isDark ? '🌙' : '☀️';
+        toggleText.textContent = isDark ? 'Dark' : 'Light';
+      });
+
+      // Cursor specular light across Liquid Glass cards
+      document.querySelectorAll('.liquid-glass').forEach((card) => {
+        card.addEventListener('mousemove', (e) => {
+          const rect = card.getBoundingClientRect();
+          card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+          card.style.setProperty('--my', `${e.clientY - rect.top}px`);
         });
-        ctx.globalCompositeOperation = 'source-over';
-        requestAnimationFrame(loop);
-      }
-      requestAnimationFrame(loop);
+      });
+
+      // Smooth Apple spring scroll reveal
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) entry.target.classList.add('in');
+          });
+        },
+        { threshold: 0.12 }
+      );
+      document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
     </script>
   </body>
 </html>

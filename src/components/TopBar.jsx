@@ -5,7 +5,6 @@ import {
   ArrowRight,
   RotateCw,
   Home,
-  Search,
   Columns2,
   Sparkles,
   UploadCloud,
@@ -15,18 +14,15 @@ import {
   Shield,
   Star,
   Download,
-  Keyboard,
-  Shuffle,
-  Sun,
-  Moon,
   User,
   SlidersHorizontal,
   Minus,
   Square,
   X,
-  Lock,
+  BookOpen,
+  KeyRound,
+  QrCode,
 } from 'lucide-react';
-import { getDomainLabel } from '../data/defaults';
 import KansoLogo from './KansoLogo';
 
 export default function TopBar({
@@ -35,12 +31,10 @@ export default function TopBar({
   sidebarPinned,
   onToggleSidebarPin,
   activeTab,
-  activeWorkspace,
   onBack,
   onForward,
   onReload,
   onHome,
-  onOpenPalette,
   splitTabId,
   onToggleSplit,
   rightPanel,
@@ -54,20 +48,28 @@ export default function TopBar({
   currentUser,
   onOpenAuth,
   onNewPrivateTab,
-  onOpenShortcuts,
-  onShuffleWallpaper,
-  onToggleLightDark,
   onOpenSettings,
+  onOpenReader,
+  onOpenPasswords,
+  onOpenPageTools,
+  onBackContext,
   onReplayIntro,
 }) {
   const isNewTab = !activeTab || activeTab.url === 'kanso://newtab';
-  const domain = getDomainLabel(activeTab?.url);
 
   return (
-    <div className="px-3 pt-2.5 z-30">
+    <div className="px-3 pt-2.5 z-30 relative">
       <header
-        className={`drag-region h-12 px-3 flex items-center justify-between rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border transition-all`}
+        className={`drag-region h-12 px-3 flex items-center justify-between rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border transition-all relative overflow-hidden`}
       >
+        {activeTab?.loading && (
+          <div
+            className="absolute bottom-0 left-4 right-4 h-[2px] rounded-full animate-pulse"
+            style={{
+              background: `linear-gradient(90deg, transparent, ${accent.hex}, #30d158, transparent)`,
+            }}
+          />
+        )}
         {/* Left: Kanso Logo + Floating Sidebar Pin + Nav Capsule */}
         <div className="no-drag flex items-center gap-1.5">
           <button
@@ -91,8 +93,12 @@ export default function TopBar({
           <div className={`flex items-center gap-0.5 p-0.5 rounded-full border ${theme.border} ${theme.surfaceBg}`}>
             <button
               onClick={onBack}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onBackContext?.();
+              }}
               disabled={!activeTab?.canGoBack}
-              title="Back"
+              title="Back (Right-click for history)"
               className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
                 activeTab?.canGoBack ? `${theme.surfaceHover} ${theme.textPrimary}` : 'opacity-30 cursor-default'
               }`}
@@ -128,61 +134,40 @@ export default function TopBar({
           </div>
         </div>
 
-        {/* Center: Dynamic Island Omnibox */}
-        <div
-          className={`no-drag flex items-center justify-between w-full max-w-lg mx-4 h-8 pl-3.5 pr-2 rounded-full border ${theme.border} ${
-            theme.isLight ? 'bg-white/70 hover:bg-white/90' : 'bg-black/45 hover:bg-black/60'
-          } transition-all duration-300 shadow-inner group`}
-          style={
-            activeTab?.loading
-              ? { boxShadow: `0 0 18px -3px ${accent.hex}88` }
-              : undefined
-          }
-        >
-          <button
-            onClick={onOpenPalette}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left h-full"
-          >
-            <span
-              className="w-2 h-2 rounded-full shrink-0 transition-transform group-hover:scale-125"
-              style={{
-                backgroundColor: activeTab?.isPrivate
-                  ? '#bf5af2'
-                  : activeTab?.loading
-                  ? '#30d158'
-                  : accent.hex,
-                boxShadow: `0 0 8px ${activeTab?.isPrivate ? '#bf5af2' : accent.hex}`,
-              }}
-            />
-            {activeTab?.isPrivate ? (
-              <Shield className="w-3.5 h-3.5 shrink-0 text-[#bf5af2]" />
-            ) : isNewTab ? (
-              <Search className={`w-3.5 h-3.5 shrink-0 ${theme.textMuted}`} />
-            ) : (
-              <Lock className="w-3 h-3 shrink-0 text-emerald-400" />
-            )}
-            <span className={`text-xs truncate ${isNewTab ? theme.textMuted : theme.textPrimary}`}>
-              {activeTab?.isPrivate
-                ? isNewTab
-                  ? 'Private Browsing — History & cookies are never saved'
-                  : `Private • ${domain} • ${activeTab.title}`
-                : isNewTab
-                ? `${activeWorkspace?.emoji || ''} ${activeWorkspace?.name || 'Kanso'} — Search or jump anywhere...`
-                : `${domain} • ${activeTab.title}`}
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {zoomPercent !== 100 && (
+        {/* Right: Feature Capsules + Window Orbs */}
+        <div className="no-drag flex items-center gap-1.5">
+          {!isNewTab && (
+            <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full border ${theme.border} ${theme.surfaceBg}`}>
+              {zoomPercent !== 100 && (
+                <button
+                  onClick={onResetZoom}
+                  title="Reset Zoom (Ctrl+0)"
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${theme.textPrimary} font-mono`}
+                >
+                  {zoomPercent}%
+                </button>
+              )}
               <button
-                onClick={onResetZoom}
-                title="Reset Zoom (Ctrl+0)"
-                className={`text-[10px] px-1.5 py-0.5 rounded-full border ${theme.border} ${theme.textPrimary} font-mono`}
+                onClick={onOpenReader}
+                title="Reader Mode & Read Aloud"
+                className={`p-1 rounded-full transition ${theme.surfaceHover} ${theme.textMuted}`}
               >
-                {zoomPercent}%
+                <BookOpen className="w-3.5 h-3.5" />
               </button>
-            )}
-            {!isNewTab && (
+              <button
+                onClick={onOpenPasswords}
+                title="Password Vault & Autofill"
+                className={`p-1 rounded-full transition ${theme.surfaceHover} ${theme.textMuted}`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={onOpenPageTools}
+                title="Page Tools (QR, Screenshot, PiP, Dark Mode, Mobile View)"
+                className={`p-1 rounded-full transition ${theme.surfaceHover} ${theme.textMuted}`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+              </button>
               <button
                 onClick={onToggleBookmark}
                 title={isBookmarked ? 'Remove Bookmark (Ctrl+D)' : 'Bookmark Page (Ctrl+D)'}
@@ -193,18 +178,8 @@ export default function TopBar({
                   style={isBookmarked ? { color: accent.hex, fill: accent.hex } : undefined}
                 />
               </button>
-            )}
-            <kbd
-              onClick={onOpenPalette}
-              className={`text-[10px] px-2 py-0.5 rounded-full border ${theme.border} ${theme.textMuted} font-mono hidden sm:inline-block cursor-pointer`}
-            >
-              Ctrl+K
-            </kbd>
-          </div>
-        </div>
-
-        {/* Right: Feature Capsules + Window Orbs */}
-        <div className="no-drag flex items-center gap-1.5">
+            </div>
+          )}
           <div className={`flex items-center gap-0.5 p-0.5 rounded-full border ${theme.border} ${theme.surfaceBg}`}>
             <button
               onClick={onToggleSplit}
@@ -305,30 +280,6 @@ export default function TopBar({
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Mind</span>
-          </button>
-
-          <button
-            onClick={onShuffleWallpaper}
-            title="Shuffle Wallpaper Theme (100 Presets)"
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            onClick={onToggleLightDark}
-            title={theme.isLight ? 'Switch to Liquid Dark' : 'Switch to Liquid Light'}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
-          >
-            {theme.isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            onClick={onOpenShortcuts}
-            title="Keyboard Shortcuts (Ctrl+/)"
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
-          >
-            <Keyboard className="w-3.5 h-3.5" />
           </button>
 
           <button

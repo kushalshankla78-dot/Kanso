@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ArrowUpRight, Plus, X, Sparkles, Shield } from 'lucide-react';
-import { normalizeUrl } from '../data/defaults';
+import { Search, ArrowUpRight, Plus, X, Sparkles, Shield, Clock, ClipboardPaste } from 'lucide-react';
+import { normalizeUrl, SEARCH_ENGINES, getDomainLabel } from '../data/defaults';
 import SpotifyPlayer from './SpotifyPlayer';
+import AppleMusicPlayer from './AppleMusicPlayer';
 
 function GlassSpotlightCard({ children, onClick, className = '', accentHex }) {
   const [pos, setPos] = useState({ x: 50, y: 50, hovering: false });
@@ -42,18 +43,39 @@ export default function NewTabPage({
   onRemoveShortcut,
   onNavigate,
   onToggleRightPanel,
+  historyItems = [],
+  searchEngineId = 'google',
+  onOpenHistory,
+  musicWidgetMode = 'spotify',
+  onChangeMusicWidgetMode,
   spotifyState,
   onSpotifyConnect,
   onSpotifyDisconnect,
   onSpotifyControl,
   onSetSpotifyEmbedUrl,
   onOpenSpotifyWeb,
+  onOpenAppleMusicWeb,
 }) {
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [now, setNow] = useState(new Date());
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUrl, setNewUrl] = useState('');
+
+  const activeEngine = SEARCH_ENGINES.find((e) => e.id === searchEngineId) || SEARCH_ENGINES[0];
+
+  const visibleHistory = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = q
+      ? historyItems.filter(
+          (h) =>
+            (h.title || '').toLowerCase().includes(q) ||
+            (h.url || '').toLowerCase().includes(q)
+        )
+      : historyItems;
+    return list.slice(0, 6);
+  }, [historyItems, query]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 15000);
@@ -68,7 +90,8 @@ export default function NewTabPage({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!query.trim()) return;
-    onNavigate(normalizeUrl(query));
+    setSearchFocused(false);
+    onNavigate(normalizeUrl(query, searchEngineId));
   };
 
   const handleAddShortcut = (e) => {
@@ -126,8 +149,8 @@ export default function NewTabPage({
           {greeting} — Spatial workspace ready
         </p>
 
-        {/* Prismatic Liquid Glass Search Bar */}
-        <form onSubmit={handleSubmit} className="w-full mb-6">
+        {/* Prismatic Liquid Glass Search Bar + Visible Search History */}
+        <form onSubmit={handleSubmit} className="w-full mb-6 relative z-30">
           <div
             className={`flex items-center gap-3 px-4 py-3 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border focus-within:ring-2 ${accent.ring} transition-all duration-300 hover:scale-[1.01]`}
           >
@@ -135,21 +158,93 @@ export default function NewTabPage({
             <input
               type="text"
               value={query}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Google or enter any website..."
+              placeholder={`Search ${activeEngine.name} or enter any website...`}
               className={`w-full bg-transparent outline-none text-sm ${theme.textPrimary} placeholder:text-zinc-400`}
             />
             <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const text = await navigator.clipboard?.readText();
+                  if (text?.trim()) {
+                    setQuery(text.trim());
+                    setSearchFocused(false);
+                    onNavigate(normalizeUrl(text.trim(), searchEngineId));
+                  }
+                } catch {}
+              }}
+              title="Paste & Go"
+              className={`p-1.5 rounded-full ${theme.surfaceHover} ${theme.textMuted} transition shrink-0`}
+            >
+              <ClipboardPaste className="w-4 h-4" />
+            </button>
+            <button
               type="submit"
-              className="px-4 py-1.5 rounded-full text-xs font-medium text-white shadow-md transition hover:brightness-110"
+              className="px-4 py-1.5 rounded-full text-xs font-medium shadow-md transition hover:brightness-110"
               style={{
                 backgroundColor: accent.hex,
+                color: accent.isLightAccent ? '#0f172a' : '#ffffff',
                 boxShadow: `0 4px 16px ${accent.hex}66`,
               }}
             >
               Go
             </button>
           </div>
+
+          {searchFocused && visibleHistory.length > 0 && (
+            <div
+              className={`absolute left-0 right-0 mt-2 rounded-3xl border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border p-2 text-left shadow-2xl animate-fade-in`}
+            >
+              <div className="flex items-center justify-between px-3 py-1 mb-1">
+                <span className={`text-[10px] font-semibold uppercase tracking-wider ${theme.textMuted}`}>
+                  Search & Browsing History
+                </span>
+                {onOpenHistory && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setSearchFocused(false);
+                      onOpenHistory();
+                    }}
+                    className="text-[10px] font-medium hover:underline"
+                    style={{ color: accent.hex }}
+                  >
+                    Full History
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-0.5 max-h-56 overflow-y-auto">
+                {visibleHistory.map((item, idx) => (
+                  <button
+                    key={`${item.url}-${idx}`}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setSearchFocused(false);
+                      onNavigate(item.url);
+                    }}
+                    className={`w-full px-3 py-2 rounded-2xl flex items-center justify-between gap-3 ${theme.surfaceHover} transition text-left`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Clock className={`w-3.5 h-3.5 shrink-0 ${theme.textMuted}`} />
+                      <div className="min-w-0">
+                        <p className={`text-xs font-medium truncate ${theme.textPrimary}`}>
+                          {item.title || getDomainLabel(item.url)}
+                        </p>
+                        <p className={`text-[10px] truncate ${theme.textMuted}`}>{item.url}</p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className={`w-3.5 h-3.5 shrink-0 ${theme.textMuted}`} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
 
         {/* Cursor-Reactive Glass Shortcut Tiles */}
@@ -233,20 +328,50 @@ export default function NewTabPage({
         </div>
       </div>
 
-      {/* Compact Spotify Sync Player docked at Bottom-Right */}
-      <div className="absolute bottom-3 right-3 z-20">
-        <SpotifyPlayer
-          variant="floating"
-          theme={theme}
-          accent={accent}
-          spotifyState={spotifyState}
-          onConnectApi={onSpotifyConnect}
-          onDisconnectApi={onSpotifyDisconnect}
-          onControl={onSpotifyControl}
-          onSetEmbedUrl={onSetSpotifyEmbedUrl}
-          onOpenSpotifyWeb={onOpenSpotifyWeb}
-        />
-      </div>
+      {/* Music Widget docked at Bottom-Right (Spotify / Apple Music / Hidden) */}
+      {musicWidgetMode !== 'none' && (
+        <div className="absolute bottom-3 right-3 z-20 group">
+          {musicWidgetMode === 'spotify' ? (
+            <div className="relative">
+              <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-7 right-1 flex items-center gap-1 z-30">
+                <button
+                  type="button"
+                  onClick={() => onChangeMusicWidgetMode?.('apple')}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} ${theme.textPrimary} shadow`}
+                >
+                  Apple Music
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMusicWidgetMode?.('none')}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} text-rose-400 shadow`}
+                >
+                  Hide
+                </button>
+              </div>
+              <SpotifyPlayer
+                variant="floating"
+                theme={theme}
+                accent={accent}
+                spotifyState={spotifyState}
+                onConnectApi={onSpotifyConnect}
+                onDisconnectApi={onSpotifyDisconnect}
+                onControl={onSpotifyControl}
+                onSetEmbedUrl={onSetSpotifyEmbedUrl}
+                onOpenSpotifyWeb={onOpenSpotifyWeb}
+              />
+            </div>
+          ) : (
+            <AppleMusicPlayer
+              theme={theme}
+              accent={accent}
+              onOpenAppleMusicWeb={onOpenAppleMusicWeb}
+              onSwitchToSpotify={() => onChangeMusicWidgetMode?.('spotify')}
+              onHideWidget={() => onChangeMusicWidgetMode?.('none')}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

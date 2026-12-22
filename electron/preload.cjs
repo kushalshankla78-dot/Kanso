@@ -25,6 +25,12 @@ contextBridge.exposeInMainWorld('kansoAPI', {
     ipcRenderer.on('kanso:download-update', handler);
     return () => ipcRenderer.removeListener('kanso:download-update', handler);
   },
+  onTargetUrl: (cb) => {
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on('kanso:target-url', handler);
+    return () => ipcRenderer.removeListener('kanso:target-url', handler);
+  },
+  capturePage: (webContentsId) => ipcRenderer.invoke('page:capture', webContentsId),
   setAdBlock: (enabled) => ipcRenderer.invoke('adblock:set', enabled),
   openDownload: (filePath) => ipcRenderer.invoke('download:open', filePath),
   showDownloadInFolder: (filePath) => ipcRenderer.invoke('download:show', filePath),
