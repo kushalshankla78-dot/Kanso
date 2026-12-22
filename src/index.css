@@ -8,6 +8,8 @@
   --kanso-accent: #0a84ff;
   --kanso-ui-font: 'Plus Jakarta Sans';
   --kanso-display-font: 'Syne';
+  --apple-spring: cubic-bezier(0.22, 1.22, 0.36, 1);
+  --apple-ease: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 @layer base {
@@ -19,6 +21,33 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Apple G2-continuous squircle corners across Chromium 144+ */
+  [class*="rounded-"],
+  button,
+  input,
+  textarea,
+  select {
+    corner-shape: squircle;
+  }
+
+  /* Tactile spring micro-feedback on every interactive button */
+  button {
+    transition:
+      transform 260ms var(--apple-spring),
+      background-color 220ms var(--apple-ease),
+      border-color 220ms var(--apple-ease),
+      box-shadow 240ms var(--apple-ease),
+      opacity 180ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.96);
   }
 }
 

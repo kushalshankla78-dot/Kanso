@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kanso — AI-Native Spatial Liquid Browser</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --accent: #0a84ff;
+        --border: rgba(255, 255, 255, 0.1);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        background: #04060e;
+        color: #f4f4f5;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        overflow-x: hidden;
+      }
+      canvas#bg {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+        pointer-events: none;
+      }
+      .wrap {
+        position: relative;
+        z-index: 10;
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 28px 20px 80px;
+      }
+      .glass {
+        background: rgba(16, 20, 32, 0.56);
+        backdrop-filter: blur(32px) saturate(200%);
+        -webkit-backdrop-filter: blur(32px) saturate(200%);
+        border: 1px solid var(--border);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.48);
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 20px;
+        border-radius: 999px;
+        margin-bottom: 56px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-family: 'Syne', sans-serif;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        font-size: 16px;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .nav-links a {
+        color: #d4d4d8;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 500;
+        transition: color 0.2s;
+      }
+      .nav-links a:hover {
+        color: #fff;
+      }
+      .hero {
+        text-align: center;
+        max-width: 740px;
+        margin: 0 auto 60px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 12px;
+        color: #d4d4d8;
+        margin-bottom: 22px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #30d158;
+        box-shadow: 0 0 10px #30d158;
+      }
+      h1 {
+        font-family: 'Syne', sans-serif;
+        font-size: clamp(2.4rem, 5.5vw, 4.1rem);
+        line-height: 1.06;
+        letter-spacing: -0.02em;
+        background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.65) 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 18px;
+      }
+      .subtitle {
+        font-size: 16px;
+        line-height: 1.65;
+        color: #a1a1aa;
+        margin-bottom: 34px;
+      }
+      .download-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      .dl-card {
+        border-radius: 26px;
+        padding: 22px;
+        text-align: left;
+        transition: transform 0.25s, border-color 0.25s;
+      }
+      .dl-card:hover {
+        transform: translateY(-4px);
+        border-color: rgba(10, 132, 255, 0.45);
+      }
+      .dl-title {
+        font-size: 17px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .dl-meta {
+        font-size: 12px;
+        color: #a1a1aa;
+        margin-bottom: 16px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 12px 18px;
+        border-radius: 16px;
+        background: var(--accent);
+        color: #fff;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(10, 132, 255, 0.35);
+        transition: filter 0.2s;
+      }
+      .btn:hover {
+        filter: brightness(1.1);
+      }
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border);
+        box-shadow: none;
+      }
+      .qr-box {
+        margin-top: 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+      }
+      .qr-box img {
+        width: 58px;
+        height: 58px;
+        border-radius: 10px;
+        background: #fff;
+        padding: 4px;
+      }
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+        margin-top: 48px;
+      }
+      .feat {
+        border-radius: 24px;
+        padding: 22px;
+      }
+      .feat h3 {
+        font-size: 15px;
+        margin-bottom: 8px;
+        color: #fff;
+      }
+      .feat p {
+        font-size: 13px;
+        line-height: 1.55;
+        color: #a1a1aa;
+      }
+      footer {
+        text-align: center;
+        margin-top: 64px;
+        font-size: 12px;
+        color: #71717a;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="bg"></canvas>
+
+    <div class="wrap">
+      <nav class="glass">
+        <div class="brand">
+          <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+            <path d="M 50.87 22.80 A 21 21 0 1 1 43.13 14.19" stroke="#e2e8f0" stroke-width="9.5" stroke-linecap="round" />
+            <circle cx="37.5" cy="40.5" r="6.2" fill="#0a84ff" />
+          </svg>
+          <span>KANSO</span>
+        </div>
+        <div class="nav-links">
+          <a href="#download">Download</a>
+          <a id="githubLink" href="#" target="_blank">GitHub</a>
+          <a id="webBridgeLink" href="#" target="_blank">Mobile Web</a>
+        </div>
+      </nav>
+
+      <section class="hero">
+        <div class="glass badge">
+          <span class="dot"></span>
+          <span id="versionLabel">v0.3.0 • Liquid Glass Edition</span>
+        </div>
+        <h1>Browse in Liquid Glass.<br />Sync Everywhere.</h1>
+        <p class="subtitle">
+          An AI-native spatial browser for Windows &amp; Android featuring TF-IDF RAG,
+          multi-tab research synthesis, semantic history search, and instant PC ↔ Phone remote control.
+        </p>
+
+        <div id="download" class="download-grid">
+          <!-- Windows PC -->
+          <div class="glass dl-card">
+            <div class="dl-title">Windows PC</div>
+            <div class="dl-meta">Windows 10 / 11 (64-bit) • Installer (.exe)</div>
+            <a id="winBtn" class="btn" href="#">Download for Windows</a>
+          </div>
+
+          <!-- Android Mobile -->
+          <div class="glass dl-card">
+            <div class="dl-title">Android Mobile</div>
+            <div class="dl-meta">Android 10+ • Browse, Sync &amp; PC Remote (.apk)</div>
+            <a id="apkBtn" class="btn btn-secondary" href="#">Download Android APK</a>
+            <div class="qr-box">
+              <img id="apkQr" alt="QR Code to download APK" />
+              <div style="font-size: 11px; color: #a1a1aa; line-height: 1.4;">
+                <strong style="color: #fff; display: block;">Scan on Phone</strong>
+                Download the Android APK directly.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="features">
+        <div class="glass feat">
+          <h3>✦ Kanso Mind AI</h3>
+          <p>Summarize any webpage, synthesize up to 5 open tabs at once, and cluster tabs automatically with TF-IDF + KMeans.</p>
+        </div>
+        <div class="glass feat">
+          <h3>◎ Cross-Device Flow</h3>
+          <p>Push tabs between PC and phone in one tap, share files via Drop Zone, and control PC media remotely.</p>
+        </div>
+        <div class="glass feat">
+          <h3>◈ 100 Living Themes</h3>
+          <p>Cursor-reactive Apple Liquid Glass UI with Light/Dark modes, workspaces, split-screen, and Spotify sync.</p>
+        </div>
+        <div class="glass feat">
+          <h3>🛡 Private &amp; Hardened</h3>
+          <p>Ephemeral in-memory Private Tabs, built-in ad/tracker shield, bcrypt auth, and isolated user cloud sync.</p>
+        </div>
+      </section>
+
+      <footer>
+        Kanso Browser • Built with Electron, React, FastAPI, Scikit-Learn &amp; React Native
+      </footer>
+    </div>
+
+    <script src="./config.js"></script>
+    <script>
+      const cfg = window.KANSO_CONFIG;
+      const baseGh = `https://github.com/${cfg.githubRepo}`;
+      const winUrl = `${baseGh}/releases/latest/download/${cfg.exeName}`;
+      const apkUrl = `${baseGh}/releases/latest/download/${cfg.apkName}`;
+
+      document.getElementById('versionLabel').textContent = `${cfg.version} • Liquid Glass Edition`;
+      document.getElementById('githubLink').href = baseGh;
+      document.getElementById('webBridgeLink').href = `${cfg.cloudBackendUrl}/mobile`;
+      document.getElementById('winBtn').href = winUrl;
+      document.getElementById('apkBtn').href = apkUrl;
+      document.getElementById('apkQr').src =
+        `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(apkUrl)}`;
+
+      // Subtle 60fps Fluid Liquid Canvas
+      const canvas = document.getElementById('bg');
+      const ctx = canvas.getContext('2d');
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      const orbs = ['#0a84ff', '#5e5ce6', '#bf5af2', '#00d2ff'];
+      function loop(now) {
+        const t = now * 0.0003;
+        const w = canvas.width, h = canvas.height;
+        ctx.fillStyle = '#04060e';
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'screen';
+        orbs.forEach((c, i) => {
+          const cx = w * (0.5 + 0.3 * Math.sin(t + i * 1.7));
+          const cy = h * (0.5 + 0.28 * Math.cos(t * 0.8 + i * 1.9));
+          const r = Math.max(w, h) * 0.44;
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+          g.addColorStop(0, c + '55');
+          g.addColorStop(1, 'transparent');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

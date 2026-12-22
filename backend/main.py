@@ -23,7 +23,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 
 import ai_engine
@@ -34,6 +34,7 @@ UPLOAD_DIR = Path(__file__).parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MOBILE_HTML_PATH = Path(__file__).parent / "mobile.html"
 ADMIN_HTML_PATH = Path(__file__).parent / "admin.html"
+SITE_DIR = Path(__file__).parent / "site"
 
 database.init_db()
 
@@ -159,6 +160,22 @@ def make_qr_svg(url: str) -> str:
 
 
 # --- Health & Static Web Consoles ---
+@app.get("/", response_class=HTMLResponse)
+def serve_download_site() -> HTMLResponse:
+    index_path = SITE_DIR / "index.html"
+    if not index_path.exists():
+        return HTMLResponse("<h1>Kanso Download Portal</h1>", status_code=200)
+    return HTMLResponse(index_path.read_text(encoding="utf-8"))
+
+
+@app.get("/config.js")
+def serve_download_config() -> Response:
+    cfg_path = SITE_DIR / "config.js"
+    if not cfg_path.exists():
+        return Response("window.KANSO_CONFIG = {};", media_type="application/javascript")
+    return Response(cfg_path.read_text(encoding="utf-8"), media_type="application/javascript")
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {
