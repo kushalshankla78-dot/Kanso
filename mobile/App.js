@@ -19,7 +19,7 @@ import RemoteScreen from './src/screens/RemoteScreen';
 import TabsScreen from './src/screens/TabsScreen';
 import DropZoneScreen from './src/screens/DropZoneScreen';
 
-const DEFAULT_SERVER_URL = 'http://192.168.0.106:8765';
+const DEFAULT_SERVER_URL = 'https://kanso-cloud-backend.onrender.com';
 
 function normalizeServerUrl(raw) {
   const clean = (raw || '').trim().replace(/\/+$/, '');

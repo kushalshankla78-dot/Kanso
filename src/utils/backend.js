@@ -1,4 +1,4 @@
-const DEFAULT_SERVER = import.meta.env.VITE_KANSO_API_URL || 'http://127.0.0.1:8765';
+const DEFAULT_SERVER = import.meta.env.VITE_KANSO_API_URL || 'https://kanso-cloud-backend.onrender.com';
 
 export function getBackendHttp() {
   const saved = (localStorage.getItem('kanso_cloud_url') || '').trim().replace(/\/+$/, '');
