@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Minimize2 } from 'lucide-react';
 import {
   THEMES,
   ACCENTS,
@@ -46,6 +46,7 @@ import PasswordModal from './components/PasswordModal';
 import TabSearchModal from './components/TabSearchModal';
 import PageToolsModal from './components/PageToolsModal';
 import OfflineDinoGame from './components/OfflineDinoGame';
+import HorizontalTabBar from './components/HorizontalTabBar';
 import AuthModal from './components/AuthModal';
 import AdminModal from './components/AdminModal';
 import {
@@ -89,6 +90,17 @@ export default function App() {
   const [showDock, setShowDock] = useState(() => localStorage.getItem('kanso_show_dock') === 'true');
   const [searchEngineId, setSearchEngineId] = useState(() => localStorage.getItem('kanso_search_engine') || 'google');
   const [musicWidgetMode, setMusicWidgetMode] = useState(() => localStorage.getItem('kanso_music_widget') || 'spotify');
+  const [tabLayout, setTabLayout] = useState(() => localStorage.getItem('kanso_tab_layout') || 'vertical');
+  const [zenFullscreen, setZenFullscreen] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState({ state: 'idle' });
+  const [clockConfig, setClockConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_clock_config');
+      return saved ? JSON.parse(saved) : { size: 68, font: 'Outfit', liquidness: 60, showStatusPill: true, showGreeting: true, showShortcuts: true };
+    } catch {
+      return { size: 68, font: 'Outfit', liquidness: 60, showStatusPill: true, showGreeting: true, showShortcuts: true };
+    }
+  });
   const [sleepingTabs, setSleepingTabs] = useState(() => localStorage.getItem('kanso_sleeping_tabs') !== 'false');
   const [antiFingerprint, setAntiFingerprint] = useState(() => localStorage.getItem('kanso_anti_fp') !== 'false');
   const [cookieBlocker, setCookieBlocker] = useState(() => localStorage.getItem('kanso_cookie_block') !== 'false');
@@ -281,6 +293,21 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('kanso_music_widget', musicWidgetMode);
   }, [musicWidgetMode]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_tab_layout', tabLayout);
+  }, [tabLayout]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_clock_config', JSON.stringify(clockConfig));
+  }, [clockConfig]);
+
+  useEffect(() => {
+    const off = window.kansoAPI?.onUpdaterStatus?.((payload) => {
+      if (payload) setUpdateStatus(payload);
+    });
+    return () => off?.();
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('kanso_sleeping_tabs', String(sleepingTabs));
@@ -821,6 +848,14 @@ export default function App() {
       case 'tab-search':
         setTabSearchOpen((s) => !s);
         break;
+      case 'toggle-fullscreen': {
+        setZenFullscreen((prev) => {
+          const next = !prev;
+          window.kansoAPI?.setFullscreen?.(next);
+          return next;
+        });
+        break;
+      }
       case 'toggle-downloads':
         toggleRightPanel('downloads');
         break;
@@ -873,6 +908,10 @@ export default function App() {
         setShortcutsOpen((s) => !s);
         break;
       case 'escape':
+        if (zenFullscreen) {
+          setZenFullscreen(false);
+          window.kansoAPI?.setFullscreen?.(false);
+        }
         if (findOpen) closeFind();
         setPaletteOpen(false);
         setShortcutsOpen(false);
@@ -1309,6 +1348,8 @@ export default function App() {
           onOpenHistory={() => setHistoryOpen(true)}
           musicWidgetMode={musicWidgetMode}
           onChangeMusicWidgetMode={setMusicWidgetMode}
+          clockConfig={clockConfig}
+          onChangeClockConfig={setClockConfig}
           spotifyState={spotifyState}
           onSpotifyConnect={handleSpotifyConnect}
           onSpotifyDisconnect={handleSpotifyDisconnect}
@@ -1394,6 +1435,23 @@ export default function App() {
         />
       )}
 
+      {zenFullscreen && (
+        <div className="fixed top-0 left-0 right-0 h-3 z-50 group/fs flex justify-center">
+          <button
+            onClick={() => {
+              setZenFullscreen(false);
+              window.kansoAPI?.setFullscreen?.(false);
+            }}
+            className={`opacity-0 group-hover/fs:opacity-100 mt-2 px-3 py-1 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} ${theme.textPrimary} text-[11px] font-medium shadow-xl transition flex items-center gap-1.5`}
+          >
+            <Minimize2 className="w-3 h-3" />
+            <span>Exit Fullscreen (F11)</span>
+          </button>
+        </div>
+      )}
+
+      {!zenFullscreen && (
+      <>
       <TopBar
         theme={theme}
         accent={accent}
@@ -1424,7 +1482,28 @@ export default function App() {
         onOpenPasswords={() => setPasswordsOpen(true)}
         onOpenPageTools={() => setPageToolsOpen(true)}
         onBackContext={() => setHistoryOpen(true)}
+        onToggleFullscreen={() => {
+          setZenFullscreen(true);
+          window.kansoAPI?.setFullscreen?.(true);
+        }}
+        updateStatus={updateStatus}
+        onInstallUpdate={() => window.kansoAPI?.installUpdate?.()}
         onReplayIntro={() => setShowOpening(true)}
+      />
+
+      <HorizontalTabBar
+        visible={tabLayout === 'horizontal'}
+        theme={theme}
+        accent={accent}
+        tabs={tabs}
+        activeWorkspaceId={activeWorkspaceId}
+        activeTabId={activeTabId}
+        onSelectTab={(id) => setActiveTabId(id)}
+        onCloseTab={closeTab}
+        onNewTab={openNewTab}
+        onOpenTabSearch={() => setTabSearchOpen(true)}
+        onToggleMuteTab={handleToggleMuteTab}
+        onReorderTabs={handleReorderTabs}
       />
 
       <BookmarksBar
@@ -1435,6 +1514,8 @@ export default function App() {
         onOpenBookmark={(url) => openNewTab(url, false)}
         onRemoveBookmark={(id) => setBookmarks((prev) => prev.filter((b) => b.id !== id))}
       />
+      </>
+      )}
 
       <FindBar
         isOpen={findOpen}
@@ -1453,7 +1534,7 @@ export default function App() {
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative z-10">
         {/* Pinned Floating Sidebar */}
-        {sidebarPinned && (
+        {!zenFullscreen && sidebarPinned && tabLayout === 'vertical' && (
           <div className="p-3 pr-0 h-full">
             <Sidebar
               theme={theme}
@@ -1489,7 +1570,7 @@ export default function App() {
         )}
 
         {/* Minimal Floating Hover-Reveal Zone (Left Edge) */}
-        {!sidebarPinned && (
+        {!zenFullscreen && !sidebarPinned && tabLayout === 'vertical' && (
           <div
             onMouseEnter={() => setSidebarHover(true)}
             onMouseLeave={() => setSidebarHover(false)}
@@ -1546,7 +1627,7 @@ export default function App() {
         )}
 
         {/* Spatial Main Viewport */}
-        <main className="flex-1 flex gap-3 p-3 min-w-0 min-h-0">
+        <main className={`flex-1 flex gap-3 min-w-0 min-h-0 ${zenFullscreen ? 'p-0' : 'p-3'}`}>
           {tabs.map((tab) => {
             const isPrimary = tab.id === activeTabId;
             const isSplit = tab.id === splitTabId && splitTabId !== activeTabId;
@@ -1557,8 +1638,8 @@ export default function App() {
                 key={tab.id}
                 className={`${
                   visible ? 'flex-1 flex' : 'hidden'
-                } rounded-[26px] overflow-hidden min-w-0 min-h-0 relative ${
-                  tabIsNew
+                } ${zenFullscreen ? 'rounded-none' : 'rounded-[26px]'} overflow-hidden min-w-0 min-h-0 relative ${
+                  tabIsNew || zenFullscreen
                     ? ''
                     : `border ${theme.border} glass-prism-border shadow-2xl`
                 }`}
@@ -1664,7 +1745,7 @@ export default function App() {
         )}
 
         {/* Smooth Scroll-to-Top Floating Button on Websites */}
-        {!isNewTab && (
+        {!zenFullscreen && !isNewTab && (
           <button
             onClick={() => webviewRefs.current[activeTab?.id]?.executeJavaScript('window.scrollTo({ top: 0, behavior: "smooth" })').catch(() => {})}
             title="Scroll to Top"
@@ -1675,7 +1756,7 @@ export default function App() {
         )}
 
         {/* Floating macOS/visionOS Glass Dock (hidden by default; toggleable in Settings) */}
-        {showDock && (
+        {!zenFullscreen && showDock && (
           <div
             onMouseEnter={() => setDockHover(true)}
             onMouseLeave={() => setDockHover(false)}
@@ -1742,6 +1823,8 @@ export default function App() {
         onChangeGlassOpacity={setGlassOpacity}
         sidebarPinned={sidebarPinned}
         onToggleSidebarPin={setSidebarPinned}
+        tabLayout={tabLayout}
+        onChangeTabLayout={setTabLayout}
         showDock={showDock}
         onToggleShowDock={setShowDock}
         ambientGlow={ambientGlow}
@@ -1767,6 +1850,7 @@ export default function App() {
         onClearHistory={() => setLocalHistory([])}
         onClearDownloads={() => setDownloads([])}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onCheckForUpdates={() => window.kansoAPI?.checkForUpdates?.()}
         geminiKey={geminiKey}
         onChangeGeminiKey={setGeminiKey}
       />

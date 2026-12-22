@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ArrowUpRight, Plus, X, Sparkles, Shield, Clock, ClipboardPaste } from 'lucide-react';
+import { Search, ArrowUpRight, Plus, X, Sparkles, Shield, Clock, ClipboardPaste, SlidersHorizontal } from 'lucide-react';
 import { normalizeUrl, SEARCH_ENGINES, getDomainLabel } from '../data/defaults';
 import SpotifyPlayer from './SpotifyPlayer';
 import AppleMusicPlayer from './AppleMusicPlayer';
@@ -48,6 +48,8 @@ export default function NewTabPage({
   onOpenHistory,
   musicWidgetMode = 'spotify',
   onChangeMusicWidgetMode,
+  clockConfig = { size: 68, font: 'Outfit', liquidness: 60, showStatusPill: true, showGreeting: true, showShortcuts: true },
+  onChangeClockConfig,
   spotifyState,
   onSpotifyConnect,
   onSpotifyDisconnect,
@@ -58,6 +60,7 @@ export default function NewTabPage({
 }) {
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [clockMenuOpen, setClockMenuOpen] = useState(false);
   const [now, setNow] = useState(new Date());
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
@@ -106,48 +109,167 @@ export default function NewTabPage({
   return (
     <div className="w-full h-full flex flex-col items-center justify-center p-6 pb-24 overflow-y-auto relative">
       <div className="relative z-10 w-full max-w-2xl flex flex-col items-center text-center animate-fade-in">
-        {/* Floating Glass Status Pill */}
-        <div
-          className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border text-[11px] font-medium mb-3 ${theme.textMuted}`}
-        >
-          {isPrivate ? (
-            <>
-              <Shield className="w-3.5 h-3.5 text-[#bf5af2]" />
-              <span className="text-[#bf5af2] font-semibold">Private Browsing</span>
-              <span>•</span>
-              <span>History & cookies not saved</span>
-            </>
-          ) : (
-            <>
-              <span
-                className="w-2 h-2 rounded-full animate-pulse"
-                style={{ backgroundColor: accent.hex, boxShadow: `0 0 10px ${accent.hex}` }}
-              />
-              <span className={theme.textPrimary}>{workspace?.emoji} {workspace?.name}</span>
-              <span>•</span>
-              <span>{dateStr}</span>
-            </>
+        {/* Floating Glass Status Pill + Inline Clock Customizer Trigger */}
+        <div className="flex items-center gap-2 mb-3 group/clock">
+          {clockConfig.showStatusPill !== false && (
+            <div
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border text-[11px] font-medium ${theme.textMuted}`}
+            >
+              {isPrivate ? (
+                <>
+                  <Shield className="w-3.5 h-3.5 text-[#bf5af2]" />
+                  <span className="text-[#bf5af2] font-semibold">Private Browsing</span>
+                  <span>•</span>
+                  <span>History & cookies not saved</span>
+                </>
+              ) : (
+                <>
+                  <span
+                    className="w-2 h-2 rounded-full animate-pulse"
+                    style={{ backgroundColor: accent.hex, boxShadow: `0 0 10px ${accent.hex}` }}
+                  />
+                  <span className={theme.textPrimary}>{workspace?.emoji} {workspace?.name}</span>
+                  <span>•</span>
+                  <span>{dateStr}</span>
+                </>
+              )}
+            </div>
           )}
+          <button
+            type="button"
+            onClick={() => setClockMenuOpen((o) => !o)}
+            title="Customize Clock & Home"
+            className={`px-2.5 py-1.5 rounded-full border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} text-[10px] font-medium ${theme.textMuted} ${theme.surfaceHover} opacity-45 group-hover/clock:opacity-100 transition flex items-center gap-1`}
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span>Customize</span>
+          </button>
         </div>
 
-        {/* Hero Time + Greeting */}
-        <h1
-          className={`font-display text-6xl sm:text-7xl font-semibold tracking-tight mb-1 ${
-            theme.isLight
-              ? theme.textPrimary
-              : 'bg-gradient-to-b from-white via-white to-white/70 bg-clip-text text-transparent'
+        {clockMenuOpen && (
+          <div
+            className={`w-full max-w-md mb-4 p-4 rounded-3xl border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border text-left space-y-3 shadow-2xl animate-slide-up relative z-40`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${theme.textPrimary}`}>Customize Home &amp; Clock</span>
+              <button type="button" onClick={() => setClockMenuOpen(false)} className={`p-1 rounded-full ${theme.surfaceHover} ${theme.textMuted}`}>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="flex justify-between text-[10px] mb-1">
+                  <span className={theme.textMuted}>Clock Size</span>
+                  <span className={theme.textPrimary}>{clockConfig.size || 68}px</span>
+                </div>
+                <input
+                  type="range"
+                  min="42"
+                  max="104"
+                  value={clockConfig.size || 68}
+                  onChange={(e) => onChangeClockConfig?.({ ...clockConfig, size: Number(e.target.value) })}
+                  className="w-full accent-[#0a84ff] cursor-pointer"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[10px] mb-1">
+                  <span className={theme.textMuted}>Liquidness</span>
+                  <span className={theme.textPrimary}>{clockConfig.liquidness ?? 60}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={clockConfig.liquidness ?? 60}
+                  onChange={(e) => onChangeClockConfig?.({ ...clockConfig, liquidness: Number(e.target.value) })}
+                  className="w-full accent-[#0a84ff] cursor-pointer"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'Outfit', label: 'Liquid' },
+                { id: 'Syne', label: 'Futuristic' },
+                { id: 'Space Grotesk', label: 'Geometric' },
+                { id: 'Georgia, serif', label: 'Editorial' },
+                { id: 'ui-monospace, monospace', label: 'Mono' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => onChangeClockConfig?.({ ...clockConfig, font: f.id })}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium border ${theme.border} ${
+                    (clockConfig.font || 'Outfit') === f.id ? 'text-white border-transparent' : `${theme.surfaceBg} ${theme.textMuted}`
+                  }`}
+                  style={(clockConfig.font || 'Outfit') === f.id ? { backgroundColor: accent.hex, color: accent.isLightAccent ? '#0f172a' : '#fff' } : undefined}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {[
+                { key: 'showStatusPill', label: 'Status Pill' },
+                { key: 'showGreeting', label: 'Greeting' },
+                { key: 'showShortcuts', label: 'Shortcuts' },
+              ].map((tog) => {
+                const on = clockConfig[tog.key] !== false;
+                return (
+                  <button
+                    key={tog.key}
+                    type="button"
+                    onClick={() => onChangeClockConfig?.({ ...clockConfig, [tog.key]: !on })}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-medium border ${theme.border} ${
+                      on ? 'text-white border-transparent' : `${theme.surfaceBg} ${theme.textMuted}`
+                    }`}
+                    style={on ? { backgroundColor: accent.hex, color: accent.isLightAccent ? '#0f172a' : '#fff' } : undefined}
+                  >
+                    {on ? '✓ ' : ''}{tog.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Hero Time + Greeting (Customizable Size, Font & Liquidness) */}
+        <div
+          className={`px-7 py-2 rounded-3xl transition-all mb-1 ${
+            (clockConfig.liquidness ?? 60) > 25 ? `border ${theme.border} glass-prism-border` : ''
           }`}
           style={{
-            textShadow: theme.isLight
-              ? '0 8px 30px rgba(0,0,0,0.08)'
-              : `0 12px 45px ${accent.hex}44`,
+            backdropFilter: `blur(${Math.round(((clockConfig.liquidness ?? 60) / 100) * 32)}px) saturate(190%)`,
+            WebkitBackdropFilter: `blur(${Math.round(((clockConfig.liquidness ?? 60) / 100) * 32)}px) saturate(190%)`,
+            backgroundColor:
+              (clockConfig.liquidness ?? 60) > 10
+                ? theme.isLight
+                  ? `rgba(255,255,255,${((clockConfig.liquidness ?? 60) / 100) * 0.35})`
+                  : `rgba(255,255,255,${((clockConfig.liquidness ?? 60) / 100) * 0.08})`
+                : 'transparent',
           }}
         >
-          {timeStr}
-        </h1>
-        <p className={`text-xs tracking-wide mb-6 ${theme.textMuted}`}>
-          {greeting} — Spatial workspace ready
-        </p>
+          <h1
+            className={`font-semibold tracking-tight leading-none ${
+              theme.isLight ? theme.textPrimary : 'text-white'
+            }`}
+            style={{
+              fontSize: `${clockConfig.size || 68}px`,
+              fontFamily: clockConfig.font || 'Outfit',
+              opacity: 1 - ((clockConfig.liquidness ?? 60) / 100) * 0.18,
+              textShadow: theme.isLight
+                ? '0 8px 30px rgba(0,0,0,0.08)'
+                : `0 12px 45px ${accent.hex}55`,
+            }}
+          >
+            {timeStr}
+          </h1>
+        </div>
+        {clockConfig.showGreeting !== false && (
+          <p className={`text-xs tracking-wide mb-6 mt-1 ${theme.textMuted}`}>
+            {greeting} — Spatial workspace ready
+          </p>
+        )}
+        {clockConfig.showGreeting === false && <div className="mb-5" />}
 
         {/* Prismatic Liquid Glass Search Bar + Visible Search History */}
         <form onSubmit={handleSubmit} className="w-full mb-6 relative z-30">
@@ -248,6 +370,7 @@ export default function NewTabPage({
         </form>
 
         {/* Cursor-Reactive Glass Shortcut Tiles */}
+        {clockConfig.showShortcuts !== false && (
         <div className="w-full">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full">
             {shortcuts.map((item) => (
@@ -326,6 +449,7 @@ export default function NewTabPage({
             </form>
           )}
         </div>
+        )}
       </div>
 
       {/* Music Widget docked at Bottom-Right (Spotify / Apple Music / Hidden) */}

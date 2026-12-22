@@ -44,6 +44,7 @@ function mapInputToShortcut(input) {
   const alt = input.alt;
   const key = (input.key || '').toLowerCase();
 
+  if (input.key === 'F11') return { action: 'toggle-fullscreen' };
   if (input.key === 'F12' || (ctrl && shift && key === 'i')) return { action: 'toggle-devtools' };
   if (input.key === 'F5' || (ctrl && shift && key === 'r')) return { action: 'hard-reload' };
   if (ctrl && key === 'r') return { action: 'reload' };
@@ -294,6 +295,23 @@ ipcMain.on('window:maximize', () => {
 });
 ipcMain.on('window:close', () => mainWindow?.close());
 ipcMain.handle('window:is-maximized', () => (mainWindow ? mainWindow.isMaximized() : false));
+ipcMain.handle('window:set-fullscreen', (_e, flag) => {
+  if (!mainWindow) return false;
+  mainWindow.setFullScreen(Boolean(flag));
+  return mainWindow.isFullScreen();
+});
+ipcMain.handle('updater:check', async () => {
+  if (!app.isPackaged) return { status: 'dev' };
+  try {
+    await autoUpdater.checkForUpdatesAndNotify();
+    return { status: 'checking' };
+  } catch {
+    return { status: 'error' };
+  }
+});
+ipcMain.handle('updater:install', () => {
+  autoUpdater.quitAndInstall();
+});
 ipcMain.handle('page:capture', async (_e, wcId) => {
   try {
     const wc = wcId ? webContents.fromId(wcId) : mainWindow?.webContents;
@@ -386,6 +404,22 @@ app.whenReady().then(async () => {
   createWindow();
 
   if (app.isPackaged) {
+    const sendUpdater = (payload) => mainWindow?.webContents.send('kanso:updater-status', payload);
+    autoUpdater.on('checking-for-update', () => sendUpdater({ state: 'checking' }));
+    autoUpdater.on('update-available', (info) =>
+      sendUpdater({ state: 'downloading', version: info?.version || '', percent: 0 })
+    );
+    autoUpdater.on('download-progress', (p) =>
+      sendUpdater({
+        state: 'downloading',
+        percent: Math.round(p?.percent || 0),
+        bytesPerSecond: p?.bytesPerSecond || 0,
+      })
+    );
+    autoUpdater.on('update-downloaded', (info) =>
+      sendUpdater({ state: 'ready', version: info?.version || '', percent: 100 })
+    );
+    autoUpdater.on('error', () => sendUpdater({ state: 'idle' }));
     autoUpdater.checkForUpdatesAndNotify().catch(() => {});
   }
 

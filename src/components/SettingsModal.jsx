@@ -56,6 +56,8 @@ export default function SettingsModal({
   onChangeGlassOpacity,
   sidebarPinned,
   onToggleSidebarPin,
+  tabLayout = 'vertical',
+  onChangeTabLayout,
   showDock,
   onToggleShowDock,
   ambientGlow,
@@ -81,6 +83,7 @@ export default function SettingsModal({
   onClearHistory,
   onClearDownloads,
   onOpenShortcuts,
+  onCheckForUpdates,
   geminiKey,
   onChangeGeminiKey,
 }) {
@@ -388,7 +391,34 @@ export default function SettingsModal({
             )}
 
             {activeSection === 'layout' && (
-              <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-3 divide-y ${theme.isLight ? 'divide-black/5' : 'divide-white/5'}`}>
+              <div className="space-y-4">
+                <div>
+                  <label className={`text-[11px] font-semibold uppercase tracking-wider ${theme.textMuted} block mb-2`}>
+                    Tab Layout
+                  </label>
+                  <div className={`grid grid-cols-2 p-1 rounded-2xl border ${theme.border} ${theme.surfaceBg}`}>
+                    {[
+                      { id: 'vertical', label: 'Vertical Sidebar' },
+                      { id: 'horizontal', label: 'Horizontal Top Tabs' },
+                    ].map((opt) => {
+                      const active = tabLayout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          onClick={() => onChangeTabLayout?.(opt.id)}
+                          className={`py-2 rounded-xl text-xs font-medium transition-all ${
+                            active ? 'text-white shadow-sm' : `${theme.textMuted}`
+                          }`}
+                          style={active ? { backgroundColor: accent.hex, color: accent.isLightAccent ? '#0f172a' : '#ffffff' } : undefined}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-3 divide-y ${theme.isLight ? 'divide-black/5' : 'divide-white/5'}`}>
                 <AppleSwitch
                   label="Show Floating Bottom Dock"
                   description="Display the quick-action dock bar at the bottom of the screen"
@@ -441,6 +471,7 @@ export default function SettingsModal({
                     accentHex={accent.hex}
                   />
                 </div>
+              </div>
               </div>
             )}
 
@@ -529,7 +560,20 @@ export default function SettingsModal({
                 <div className={`p-4 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between gap-3`}>
                   <div>
                     <p className={`text-xs font-semibold ${theme.textPrimary}`}>Kanso Password Vault</p>
-                    <p className={`text-[11px] ${theme.textMuted}`}>
+                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
+                  <div>
+                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                  </div>
+                  <button
+                    onClick={() => onCheckForUpdates?.()}
+                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                  >
+                    Check Now
+                  </button>
+                </div>
+
+                <p className={`text-[11px] ${theme.textMuted}`}>
                       {passwordCount} saved {passwordCount === 1 ? 'login' : 'logins'} ready for 1-click autofill
                     </p>
                   </div>
@@ -593,7 +637,20 @@ export default function SettingsModal({
                 <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
                   <div>
                     <p className={`text-xs font-semibold ${theme.textPrimary}`}>Keyboard Shortcuts</p>
-                    <p className={`text-[11px] ${theme.textMuted}`}>View all Chrome-style shortcuts (Ctrl+/)</p>
+                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
+                  <div>
+                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                  </div>
+                  <button
+                    onClick={() => onCheckForUpdates?.()}
+                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                  >
+                    Check Now
+                  </button>
+                </div>
+
+                <p className={`text-[11px] ${theme.textMuted}`}>View all Chrome-style shortcuts (Ctrl+/)</p>
                   </div>
                   <button
                     onClick={() => {
@@ -604,6 +661,19 @@ export default function SettingsModal({
                   >
                     <Keyboard className="w-3.5 h-3.5" />
                     <span>Open</span>
+                  </button>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
+                  <div>
+                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                  </div>
+                  <button
+                    onClick={() => onCheckForUpdates?.()}
+                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                  >
+                    Check Now
                   </button>
                 </div>
 

@@ -4,6 +4,14 @@ contextBridge.exposeInMainWorld('kansoAPI', {
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),
   close: () => ipcRenderer.send('window:close'),
+  setFullscreen: (flag) => ipcRenderer.invoke('window:set-fullscreen', flag),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  onUpdaterStatus: (cb) => {
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on('kanso:updater-status', handler);
+    return () => ipcRenderer.removeListener('kanso:updater-status', handler);
+  },
   isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
   onMaximizedChange: (cb) => {
     const handler = (_event, isMax) => cb(isMax);

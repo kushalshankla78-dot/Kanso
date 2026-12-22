@@ -22,6 +22,8 @@ import {
   BookOpen,
   KeyRound,
   QrCode,
+  Maximize2,
+  ArrowDownCircle,
 } from 'lucide-react';
 import KansoLogo from './KansoLogo';
 
@@ -53,9 +55,19 @@ export default function TopBar({
   onOpenPasswords,
   onOpenPageTools,
   onBackContext,
+  onToggleFullscreen,
+  updateStatus,
+  onInstallUpdate,
   onReplayIntro,
 }) {
+  const [refreshSpin, setRefreshSpin] = React.useState(false);
   const isNewTab = !activeTab || activeTab.url === 'kanso://newtab';
+
+  const handleReloadClick = () => {
+    setRefreshSpin(true);
+    onReload?.();
+    setTimeout(() => setRefreshSpin(false), 650);
+  };
 
   return (
     <div className="px-3 pt-2.5 z-30 relative">
@@ -116,11 +128,18 @@ export default function TopBar({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={onReload}
-              title="Reload"
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
+              onClick={handleReloadClick}
+              title="Reload (Ctrl+R)"
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted} ${
+                refreshSpin ? 'scale-110' : ''
+              }`}
             >
-              <RotateCw className={`w-3.5 h-3.5 ${activeTab?.loading ? 'animate-spin' : ''}`} />
+              <RotateCw
+                className={`w-3.5 h-3.5 transition-transform duration-500 ${
+                  activeTab?.loading || refreshSpin ? 'animate-spin' : ''
+                }`}
+                style={refreshSpin ? { color: accent.hex } : undefined}
+              />
             </button>
             <button
               onClick={onHome}
@@ -134,8 +153,28 @@ export default function TopBar({
           </div>
         </div>
 
-        {/* Right: Feature Capsules + Window Orbs */}
+        {/* Right: Update Indicator + Feature Capsules + Window Orbs */}
         <div className="no-drag flex items-center gap-1.5">
+          {updateStatus?.state === 'downloading' && (
+            <div
+              className={`px-2.5 h-7 rounded-full border ${theme.border} ${theme.surfaceBg} flex items-center gap-1.5 text-[10px] font-medium ${theme.textPrimary}`}
+              title="Downloading Kanso update in background"
+            >
+              <ArrowDownCircle className="w-3 h-3 animate-bounce" style={{ color: accent.hex }} />
+              <span>Updating {updateStatus.percent || 0}%</span>
+            </div>
+          )}
+          {updateStatus?.state === 'ready' && (
+            <button
+              onClick={onInstallUpdate}
+              className="px-2.5 h-7 rounded-full text-[10px] font-semibold text-white flex items-center gap-1 shadow-md animate-pulse"
+              style={{ backgroundColor: '#30d158' }}
+              title="Click to restart and finish installing update"
+            >
+              <ArrowDownCircle className="w-3 h-3" />
+              <span>Restart to Update</span>
+            </button>
+          )}
           {!isNewTab && (
             <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full border ${theme.border} ${theme.surfaceBg}`}>
               {zoomPercent !== 100 && (
@@ -306,6 +345,13 @@ export default function TopBar({
           <div className={`w-px h-4 mx-0.5 ${theme.isLight ? 'bg-black/15' : 'bg-white/15'}`} />
 
           {/* Minimal Window Controls */}
+          <button
+            onClick={onToggleFullscreen}
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
+            title="Complete Fullscreen Mode (F11)"
+          >
+            <Maximize2 className="w-3 h-3" />
+          </button>
           <button
             onClick={() => window.kansoAPI?.minimize()}
             className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
