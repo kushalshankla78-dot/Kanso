@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, components, ipcMain, Menu, session, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
@@ -79,6 +79,18 @@ function attachSessionHandlers(ses) {
   if (!ses || ses.__kansoConfigured) return;
   ses.__kansoConfigured = true;
   ses.setUserAgent(CHROME_UA);
+
+  ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+    const allowed = new Set([
+      'mediaKeySystem',
+      'media',
+      'fullscreen',
+      'notifications',
+      'clipboard-read',
+      'clipboard-sanitized-write',
+    ]);
+    callback(allowed.has(permission));
+  });
 
   // Strip Electron token from sec-ch-ua headers so sites see standard Chrome
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
@@ -308,7 +320,10 @@ ipcMain.handle('spotify:auth', async (_event, authUrl, redirectUri) => {
   });
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (components && typeof components.whenReady === 'function') {
+    await components.whenReady().catch(() => {});
+  }
   attachSessionHandlers(session.fromPartition('persist:kanso'));
   attachSessionHandlers(session.fromPartition('kanso-incognito'));
   createWindow();
