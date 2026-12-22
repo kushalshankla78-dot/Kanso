@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Kanso Mobile Bridge</title>
+    <style>
+      :root {
+        --accent: #0a84ff;
+        --glass: rgba(20, 25, 38, 0.62);
+        --border: rgba(255, 255, 255, 0.12);
+      }
+      * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      body {
+        margin: 0; min-height: 100vh; color: #f4f4f5;
+        background:
+          radial-gradient(at 15% 15%, rgba(10, 132, 255, 0.35), transparent 55%),
+          radial-gradient(at 85% 80%, rgba(191, 90, 242, 0.3), transparent 55%),
+          #05070d;
+        padding: 16px 16px 40px;
+      }
+      .shell { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+      .glass {
+        background: var(--glass); backdrop-filter: blur(28px) saturate(180%); -webkit-backdrop-filter: blur(28px) saturate(180%);
+        border: 1px solid var(--border); border-radius: 24px; padding: 16px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 18px 40px rgba(0,0,0,0.45);
+      }
+      .header { display: flex; align-items: center; justify-content: space-between; }
+      .brand { font-weight: 700; font-size: 17px; }
+      .pill {
+        font-size: 11px; padding: 5px 10px; border-radius: 999px;
+        background: rgba(255,255,255,0.08); border: 1px solid var(--border);
+        display: inline-flex; align-items: center; gap: 6px; color: #fff; cursor: pointer;
+      }
+      .dot { width: 7px; height: 7px; border-radius: 999px; background: #ef4444; }
+      .dot.on { background: #30d158; box-shadow: 0 0 8px #30d158; }
+      .tabs-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: rgba(255,255,255,0.05); padding: 4px; border-radius: 16px; }
+      .tabs-nav button { border: none; background: transparent; color: #a1a1aa; padding: 9px 6px; border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .tabs-nav button.active { background: var(--accent); color: #fff; }
+      h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #a1a1aa; }
+      .row { display: flex; gap: 8px; }
+      input[type="text"], input[type="email"], input[type="password"] {
+        width: 100%; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+        color: #fff; border-radius: 14px; padding: 10px 12px; font-size: 13px; outline: none;
+      }
+      .btn { border: none; background: var(--accent); color: #fff; border-radius: 14px; padding: 10px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .btn-ghost { border: 1px solid var(--border); background: rgba(255,255,255,0.07); color: #fff; border-radius: 14px; padding: 10px 12px; font-size: 12px; font-weight: 500; cursor: pointer; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+      .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
+      .item-main { min-width: 0; flex: 1; }
+      .item-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .item-sub { font-size: 11px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+      .ws-chip { padding: 7px 12px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: #e4e4e7; cursor: pointer; }
+      .ws-chip.active { background: var(--accent); color: #fff; border-color: transparent; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="glass header">
+        <div class="brand">◎ Kanso Bridge</div>
+        <button class="pill" onclick="logout()">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Sign In</span>
+        </button>
+      </div>
+
+      <!-- AUTH CARD -->
+      <div id="authCard" class="glass" style="display:flex; flex-direction:column; gap:10px;">
+        <h3 style="margin-bottom:2px;">Sign In to Sync Your Account</h3>
+        <input id="authName" type="text" placeholder="Name (only for new accounts)" />
+        <input id="authEmail" type="email" placeholder="Email" />
+        <input id="authPass" type="password" placeholder="Password (min 8 chars)" />
+        <div class="row">
+          <button class="btn" style="flex:1" onclick="doAuth('login')">Sign In</button>
+          <button class="btn-ghost" style="flex:1" onclick="doAuth('register')">Create Account</button>
+        </div>
+        <div id="authErr" style="color:#f43f5e; font-size:12px;"></div>
+      </div>
+
+      <!-- APP SHELL -->
+      <div id="appShell" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="tabs-nav">
+          <button class="active" onclick="switchView('remote', this)">Remote</button>
+          <button onclick="switchView('tabs', this)">PC Tabs</button>
+          <button onclick="switchView('drop', this)">Drop Zone</button>
+        </div>
+
+        <div id="view-remote" class="glass" style="display:flex; flex-direction:column; gap:14px;">
+          <div>
+            <h3>Send URL to Open on PC</h3>
+            <form class="row" onsubmit="sendUrlToPc(event)">
+              <input id="urlInput" type="text" placeholder="youtube.com, arxiv.org..." />
+              <button class="btn" type="submit">Open</button>
+            </form>
+          </div>
+          <div>
+            <h3>PC Page & Media Remote</h3>
+            <div class="grid-2">
+              <button class="btn-ghost" onclick="sendCmd('scroll_up')">▲ Scroll Up</button>
+              <button class="btn-ghost" onclick="sendCmd('scroll_down')">▼ Scroll Down</button>
+              <button class="btn-ghost" onclick="sendCmd('reload')">↻ Reload Tab</button>
+              <button class="btn-ghost" onclick="sendCmd('new_tab')">＋ New PC Tab</button>
+              <button class="btn-ghost" onclick="sendCmd('spotify_toggle')">⏯ Spotify Play</button>
+              <button class="btn-ghost" onclick="sendCmd('spotify_next')">⏭ Spotify Next</button>
+            </div>
+          </div>
+          <div>
+            <h3>Switch PC Workspace</h3>
+            <div id="wsList" class="row" style="flex-wrap:wrap;"></div>
+          </div>
+        </div>
+
+        <div id="view-tabs" class="glass hidden">
+          <h3>Live Open Tabs on PC</h3>
+          <div id="tabsList" class="list"></div>
+        </div>
+
+        <div id="view-drop" class="glass hidden" style="display:flex; flex-direction:column; gap:12px;">
+          <h3>Share File or Note to PC</h3>
+          <div class="row">
+            <input id="fileInput" type="file" style="display:none" onchange="uploadFile(this.files[0])" />
+            <button class="btn" style="flex:1" onclick="document.getElementById('fileInput').click()">📁 Pick Photo / File</button>
+          </div>
+          <form class="row" onsubmit="sendNote(event)">
+            <input id="noteInput" type="text" placeholder="Send text or link to PC..." />
+            <button class="btn" type="submit">Send</button>
+          </form>
+          <h3>Shared Stream</h3>
+          <div id="dropList" class="list"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      let token = localStorage.getItem('kanso_mobile_jwt') || '';
+      let ws;
+      let state = { tabs: [], workspaces: [], activeTabId: null, activeWorkspaceId: null };
+      let drops = [];
+
+      if (token) startApp();
+
+      async function doAuth(mode) {
+        const errEl = document.getElementById('authErr');
+        errEl.textContent = '';
+        const body = {
+          email: document.getElementById('authEmail').value,
+          password: document.getElementById('authPass').value,
+          name: document.getElementById('authName').value,
+        };
+        const res = await fetch(`/api/auth/${mode}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.detail || 'Authentication failed';
+          return;
+        }
+        token = data.token;
+        localStorage.setItem('kanso_mobile_jwt', token);
+        startApp();
+      }
+
+      function logout() {
+        if (!token) return;
+        localStorage.removeItem('kanso_mobile_jwt');
+        location.reload();
+      }
+
+      function startApp() {
+        document.getElementById('authCard').classList.add('hidden');
+        document.getElementById('appShell').classList.remove('hidden');
+        connectWS();
+        loadDrops();
+      }
+
+      function switchView(name, btn) {
+        ['remote', 'tabs', 'drop'].forEach((v) => {
+          const el = document.getElementById('view-' + v);
+          el.classList.toggle('hidden', v !== name);
+          if (v === name) el.style.display = v === 'tabs' ? 'block' : 'flex';
+        });
+        document.querySelectorAll('.tabs-nav button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+
+      function connectWS() {
+        ws = new WebSocket(`${proto}//${location.host}/ws/mobile?token=${encodeURIComponent(token)}`);
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'device_status') {
+            document.getElementById('statusDot').classList.toggle('on', msg.desktopOnline);
+            document.getElementById('statusText').textContent = msg.desktopOnline ? 'PC Connected (Sign Out)' : 'PC Offline (Sign Out)';
+          } else if (msg.type === 'tabs_state') {
+            state = msg; renderTabs(); renderWorkspaces();
+          } else if (msg.type === 'drop_added') {
+            drops = [msg.item, ...drops.filter((d) => d.id !== msg.item.id)]; renderDrops();
+          } else if (msg.type === 'drop_deleted') {
+            drops = drops.filter((d) => d.id !== msg.id); renderDrops();
+          }
+        };
+        ws.onclose = (ev) => {
+          if (ev.code === 4401) { logout(); return; }
+          document.getElementById('statusDot').classList.remove('on');
+          setTimeout(connectWS, 2500);
+        };
+      }
+
+      function sendCmd(action, payload = {}) {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'remote_command', action, ...payload }));
+      }
+      function sendUrlToPc(e) {
+        e.preventDefault();
+        const inp = document.getElementById('urlInput');
+        if (!inp.value.trim()) return;
+        sendCmd('open_url', { url: inp.value.trim() });
+        inp.value = '';
+      }
+      function renderWorkspaces() {
+        const el = document.getElementById('wsList');
+        el.innerHTML = '';
+        (state.workspaces || []).forEach((wsItem) => {
+          const btn = document.createElement('button');
+          btn.className = 'ws-chip ' + (wsItem.id === state.activeWorkspaceId ? 'active' : '');
+          btn.textContent = `${wsItem.emoji} ${wsItem.name}`;
+          btn.onclick = () => sendCmd('switch_workspace', { workspaceId: wsItem.id });
+          el.appendChild(btn);
+        });
+      }
+      function renderTabs() {
+        const el = document.getElementById('tabsList');
+        const visible = (state.tabs || []).filter((t) => !t.isPrivate);
+        if (!visible.length) { el.innerHTML = '<div class="item-sub">Open Kanso on PC to see live tabs.</div>'; return; }
+        el.innerHTML = '';
+        visible.forEach((tab) => {
+          const row = document.createElement('div');
+          row.className = 'item';
+          row.innerHTML = `<div class="item-main" onclick="sendCmd('switch_tab', { tabId: '${tab.id}', workspaceId: '${tab.workspaceId}' })"><div class="item-title">${tab.id === state.activeTabId ? '● ' : ''}${escapeHtml(tab.title || 'New Tab')}</div><div class="item-sub">${escapeHtml(tab.url)}</div></div><button class="btn-ghost" style="padding:6px 10px" onclick="sendCmd('close_tab', { tabId: '${tab.id}' })">✕</button>`;
+          el.appendChild(row);
+        });
+      }
+      async function loadDrops() {
+        const res = await fetch('/api/drop', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.status === 401) { logout(); return; }
+        const data = await res.json();
+        drops = data.items || [];
+        renderDrops();
+      }
+      function renderDrops() {
+        const el = document.getElementById('dropList');
+        if (!drops.length) { el.innerHTML = '<div class="item-sub">Nothing shared yet.</div>'; return; }
+        el.innerHTML = '';
+        drops.forEach((d) => {
+          const row = document.createElement('div');
+          row.className = 'item';
+          const actionBtn = d.kind === 'file'
+            ? `<a class="btn" style="text-decoration:none;padding:6px 10px" href="/api/drop/file/${d.id}?token=${encodeURIComponent(token)}" target="_blank">Save</a>`
+            : d.detail.startsWith('http') ? `<a class="btn" style="text-decoration:none;padding:6px 10px" href="${escapeHtml(d.detail)}" target="_blank">Open</a>` : '';
+          row.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(d.name)}</div><div class="item-sub">${escapeHtml(d.detail)} • ${escapeHtml(d.created_at || '')}</div></div>${actionBtn}`;
+          el.appendChild(row);
+        });
+      }
+      async function uploadFile(file) {
+        if (!file) return;
+        const fd = new FormData(); fd.append('file', file); fd.append('sender', 'mobile');
+        await fetch('/api/drop/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: fd });
+        document.getElementById('fileInput').value = '';
+      }
+      async function sendNote(e) {
+        e.preventDefault();
+        const inp = document.getElementById('noteInput');
+        if (!inp.value.trim()) return;
+        await fetch('/api/drop/note', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ kind: 'note', name: 'From Phone', detail: inp.value.trim(), sender: 'mobile' }),
+        });
+        inp.value = '';
+      }
+      function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+    </script>
+  </body>
+</html>

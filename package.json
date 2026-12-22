@@ -1,0 +1,81 @@
+{
+  "name": "kanso-browser",
+  "version": "0.3.0",
+  "description": "Kanso — AI-native, spatial Liquid Glass cross-device browser",
+  "author": "Kushal",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev:vite": "vite",
+    "backend": "backend\\.venv\\Scripts\\python.exe backend\\main.py",
+    "dev": "concurrently -k \"npm:dev:vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "dev:full": "concurrently -k \"npm:backend\" \"npm:dev:vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "build": "vite build",
+    "dist": "vite build && electron-builder --win",
+    "start": "electron ."
+  },
+  "build": {
+    "appId": "com.kanso.browser",
+    "productName": "Kanso",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kushalshankla78-dot",
+        "repo": "Kanso"
+      }
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "public/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Kanso-Setup-${version}.exe"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "Network"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^26.8.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "vite": "^6.0.3",
+    "wait-on": "^8.0.1"
+  }
+}

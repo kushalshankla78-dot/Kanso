@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: kanso-cloud-backend
+    runtime: docker
+    rootDir: backend
+    plan: free
+    envVars:
+      - key: KANSO_ENV
+        value: production
+      - key: KANSO_JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kanso-db
+          property: connectionString
+      - key: KANSO_ADMIN_EMAILS
+        sync: false
+
+databases:
+  - name: kanso-db
+    plan: free

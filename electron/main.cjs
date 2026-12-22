@@ -1,0 +1,327 @@
+const { app, BrowserWindow, ipcMain, Menu, session, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const path = require('path');
+
+let mainWindow = null;
+let adBlockEnabled = true;
+
+const CHROME_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+
+const AD_HOSTS = [
+  'doubleclick.net',
+  'googlesyndication.com',
+  'googleadservices.com',
+  'adservice.google.com',
+  'google-analytics.com',
+  'googletagmanager.com',
+  'ads.yahoo.com',
+  'adnxs.com',
+  'taboola.com',
+  'outbrain.com',
+  'criteo.com',
+  'scorecardresearch.com',
+  'quantserve.com',
+  'moatads.com',
+  'zedo.com',
+];
+
+function mapInputToShortcut(input) {
+  if (input.type !== 'keyDown') return null;
+  const ctrl = input.control || input.meta;
+  const shift = input.shift;
+  const alt = input.alt;
+  const key = (input.key || '').toLowerCase();
+
+  if (input.key === 'F12' || (ctrl && shift && key === 'i')) return { action: 'toggle-devtools' };
+  if (input.key === 'F5' || (ctrl && shift && key === 'r')) return { action: 'hard-reload' };
+  if (ctrl && key === 'r') return { action: 'reload' };
+  if (alt && input.key === 'ArrowLeft') return { action: 'go-back' };
+  if (alt && input.key === 'ArrowRight') return { action: 'go-forward' };
+
+  if (ctrl && shift && key === 't') return { action: 'reopen-closed-tab' };
+  if (ctrl && shift && key === 'n') return { action: 'new-private-tab' };
+  if (ctrl && shift && key === 'b') return { action: 'toggle-bookmarks-bar' };
+  if (ctrl && shift && key === 'j') return { action: 'toggle-downloads' };
+  if (ctrl && shift && input.key === 'Tab') return { action: 'prev-tab' };
+  if (ctrl && input.key === 'Tab') return { action: 'next-tab' };
+
+  if (ctrl && !shift && !alt && /^[1-9]$/.test(input.key)) {
+    return { action: 'jump-tab', index: Number(input.key) - 1 };
+  }
+
+  if (ctrl && !shift && !alt) {
+    if (key === 't') return { action: 'new-tab' };
+    if (key === 'w') return { action: 'close-tab' };
+    if (key === 'k' || key === 'l') return { action: 'focus-omnibox' };
+    if (key === 'f') return { action: 'find-in-page' };
+    if (key === 'd') return { action: 'bookmark-page' };
+    if (key === 'h') return { action: 'open-history' };
+    if (key === 'p') return { action: 'print-page' };
+    if (key === 'b') return { action: 'toggle-sidebar' };
+    if (key === '\\') return { action: 'toggle-split' };
+    if (key === 'j') return { action: 'toggle-notes' };
+    if (key === 'm') return { action: 'toggle-mind' };
+    if (key === ',') return { action: 'toggle-settings' };
+    if (key === '/') return { action: 'toggle-shortcuts' };
+    if (key === '=' || key === '+') return { action: 'zoom-in' };
+    if (key === '-') return { action: 'zoom-out' };
+    if (key === '0') return { action: 'zoom-reset' };
+  }
+
+  if (input.key === 'Escape') return { action: 'escape' };
+  return null;
+}
+
+function attachSessionHandlers(ses) {
+  if (!ses || ses.__kansoConfigured) return;
+  ses.__kansoConfigured = true;
+  ses.setUserAgent(CHROME_UA);
+
+  // Strip Electron token from sec-ch-ua headers so sites see standard Chrome
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = { ...details.requestHeaders };
+    if (headers['sec-ch-ua']) {
+      headers['sec-ch-ua'] = '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"';
+    }
+    if (headers['User-Agent']) {
+      headers['User-Agent'] = CHROME_UA;
+    }
+    callback({ requestHeaders: headers });
+  });
+
+  // Lightweight Ad & Tracker blocker
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    if (!adBlockEnabled) return callback({ cancel: false });
+    try {
+      const hostname = new URL(details.url).hostname.toLowerCase();
+      const blocked = AD_HOSTS.some((h) => hostname === h || hostname.endsWith(`.${h}`));
+      return callback({ cancel: blocked });
+    } catch {
+      return callback({ cancel: false });
+    }
+  });
+
+  // Real Chrome-style Downloads tracking
+  ses.on('will-download', (_event, item) => {
+    const id = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const filename = item.getFilename();
+    const downloadsDir = app.getPath('downloads');
+    const savePath = path.join(downloadsDir, filename);
+    item.setSavePath(savePath);
+
+    const emitState = (state) => {
+      mainWindow?.webContents.send('kanso:download-update', {
+        id,
+        filename,
+        url: item.getURL(),
+        savePath: item.getSavePath(),
+        receivedBytes: item.getReceivedBytes(),
+        totalBytes: item.getTotalBytes(),
+        state,
+        startedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      });
+    };
+
+    emitState('progressing');
+    item.on('updated', (_e, state) => emitState(state));
+    item.once('done', (_e, state) => emitState(state));
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1380,
+    height: 860,
+    minWidth: 960,
+    minHeight: 620,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#05070d',
+    icon: path.join(__dirname, '../public/kanso-icon.png'),
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: true,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+  });
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximized-change', true);
+  });
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximized-change', false);
+  });
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const shortcut = mapInputToShortcut(input);
+    if (shortcut) {
+      event.preventDefault();
+      mainWindow?.webContents.send('kanso:shortcut', shortcut);
+    }
+  });
+
+  if (!app.isPackaged) {
+    mainWindow.loadURL('http://localhost:5173');
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+}
+
+// Intercept popups & global keyboard shortcuts inside EVERY <webview>
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() === 'webview') {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+        mainWindow?.webContents.send('kanso:open-in-new-tab', url);
+      }
+      return { action: 'deny' };
+    });
+
+    contents.on('before-input-event', (event, input) => {
+      const shortcut = mapInputToShortcut(input);
+      if (shortcut) {
+        event.preventDefault();
+        mainWindow?.webContents.send('kanso:shortcut', shortcut);
+      }
+    });
+
+    // Chrome-style right-click context menu inside webpages
+    contents.on('context-menu', (_e, params) => {
+      const template = [];
+      if (params.linkURL) {
+        template.push({
+          label: 'Open Link in New Kanso Tab',
+          click: () => mainWindow?.webContents.send('kanso:open-in-new-tab', params.linkURL),
+        });
+        template.push({ type: 'separator' });
+      }
+      if (params.isEditable) {
+        template.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+      } else if (params.selectionText) {
+        template.push({ role: 'copy' });
+      }
+      template.push(
+        { type: 'separator' },
+        { label: 'Back', enabled: contents.canGoBack(), click: () => contents.goBack() },
+        { label: 'Forward', enabled: contents.canGoForward(), click: () => contents.goForward() },
+        { label: 'Reload', click: () => contents.reload() },
+        {
+          label: 'Open in System Browser',
+          click: () => {
+            const target = params.linkURL || contents.getURL();
+            if (target && /^https?:\/\//i.test(target)) shell.openExternal(target);
+          },
+        },
+        { type: 'separator' },
+        { label: 'Inspect Element', click: () => contents.inspectElement(params.x, params.y) }
+      );
+      Menu.buildFromTemplate(template).popup({ window: mainWindow || undefined });
+    });
+  }
+});
+
+ipcMain.on('window:minimize', () => mainWindow?.minimize());
+ipcMain.on('window:maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on('window:close', () => mainWindow?.close());
+ipcMain.handle('window:is-maximized', () => (mainWindow ? mainWindow.isMaximized() : false));
+
+ipcMain.handle('private:clear', async () => {
+  try {
+    const privSession = session.fromPartition('kanso-incognito');
+    await privSession.clearStorageData();
+    await privSession.clearCache();
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+ipcMain.handle('adblock:set', (_event, enabled) => {
+  adBlockEnabled = Boolean(enabled);
+  return adBlockEnabled;
+});
+
+ipcMain.handle('download:open', async (_event, filePath) => {
+  if (filePath) await shell.openPath(filePath);
+});
+
+ipcMain.handle('download:show', (_event, filePath) => {
+  if (filePath) shell.showItemInFolder(filePath);
+});
+
+// Handle Spotify OAuth PKCE popup inside Electron
+ipcMain.handle('spotify:auth', async (_event, authUrl, redirectUri) => {
+  return new Promise((resolve) => {
+    const authWin = new BrowserWindow({
+      width: 500,
+      height: 700,
+      parent: mainWindow || undefined,
+      modal: true,
+      autoHideMenuBar: true,
+      backgroundColor: '#09090b',
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+
+    let settled = false;
+    const checkUrl = (url) => {
+      if (settled || !url.startsWith(redirectUri)) return;
+      settled = true;
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+        const error = parsed.searchParams.get('error');
+        authWin.close();
+        resolve({ code, error });
+      } catch {
+        authWin.close();
+        resolve({ error: 'Invalid callback URL' });
+      }
+    };
+
+    authWin.webContents.on('will-redirect', (_e, url) => checkUrl(url));
+    authWin.webContents.on('will-navigate', (_e, url) => checkUrl(url));
+    authWin.on('closed', () => {
+      if (!settled) {
+        settled = true;
+        resolve({ error: 'Cancelled' });
+      }
+    });
+
+    authWin.loadURL(authUrl);
+  });
+});
+
+app.whenReady().then(() => {
+  attachSessionHandlers(session.fromPartition('persist:kanso'));
+  attachSessionHandlers(session.fromPartition('kanso-incognito'));
+  createWindow();
+
+  if (app.isPackaged) {
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
