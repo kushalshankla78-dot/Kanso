@@ -14,6 +14,7 @@ import {
   Trash2,
   Keyboard,
   KeyRound,
+  Lock,
 } from 'lucide-react';
 import {
   THEMES,
@@ -86,10 +87,23 @@ export default function SettingsModal({
   onCheckForUpdates,
   geminiKey,
   onChangeGeminiKey,
+  lockPin = '',
+  onChangeLockPin,
+  onLockNow,
+  httpsOnly = true,
+  onToggleHttpsOnly,
+  wipeOnExit = false,
+  onToggleWipeOnExit,
+  activeOrigin = '',
+  onClearSiteData,
+  onImportBookmarks,
+  onExportBookmarks,
 }) {
   const [section, setSection] = useState('appearance');
   const [settingsSearch, setSettingsSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [pinDraft, setPinDraft] = useState(lockPin);
+  const [siteClearOrigin, setSiteClearOrigin] = useState(activeOrigin);
 
   if (!isOpen) return null;
 
@@ -594,11 +608,126 @@ export default function SettingsModal({
 
             {activeSection === 'privacy' && (
               <div className="space-y-3">
+                <div className={`p-4 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-3`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Lock className="w-4 h-4" style={{ color: accent.hex }} />
+                      <div>
+                        <p className={`text-xs font-semibold ${theme.textPrimary}`}>Browser Lock & Cross-Device PIN</p>
+                        <p className={`text-[11px] ${theme.textMuted}`}>
+                          Lock Kanso from PC (Ctrl+Shift+L) or Kanso Mobile, and unlock from either device
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        onClose();
+                        onLockNow?.();
+                      }}
+                      className="px-3 py-1.5 rounded-full text-xs font-medium text-white shrink-0"
+                      style={{ backgroundColor: accent.hex }}
+                    >
+                      Lock Now
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="password"
+                      value={pinDraft}
+                      onChange={(e) => setPinDraft(e.target.value)}
+                      placeholder={lockPin ? 'Change Lock PIN (saved)' : 'Set optional Lock PIN (e.g. 1234)'}
+                      className={`flex-1 px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceBg} ${theme.textPrimary} text-xs outline-none`}
+                    />
+                    <button
+                      onClick={() => onChangeLockPin?.(pinDraft.trim())}
+                      className={`px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                    >
+                      Save PIN
+                    </button>
+                    {lockPin && (
+                      <button
+                        onClick={() => {
+                          setPinDraft('');
+                          onChangeLockPin?.('');
+                        }}
+                        className="px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-medium"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-3`}>
+                  <AppleSwitch
+                    label="HTTPS-Only Mode"
+                    description="Automatically upgrade insecure http:// links to https:// (excluding localhost)"
+                    checked={httpsOnly}
+                    onChange={onToggleHttpsOnly}
+                    accentHex={accent.hex}
+                  />
+                  <div className="pt-2 border-t border-white/10">
+                    <AppleSwitch
+                      label="Wipe Browsing Data on Exit"
+                      description="Automatically clear cookies, cache, and site storage whenever Kanso closes"
+                      checked={wipeOnExit}
+                      onChange={onToggleWipeOnExit}
+                      accentHex={accent.hex}
+                    />
+                  </div>
+                </div>
+
                 <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-2.5`}>
                   <label className={`text-[11px] font-semibold uppercase tracking-wider ${theme.textMuted} block`}>
-                    Clear Browsing Data
+                    Per-Site Cookies & Storage
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={siteClearOrigin || activeOrigin}
+                      onChange={(e) => setSiteClearOrigin(e.target.value)}
+                      placeholder="https://example.com"
+                      className={`flex-1 px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceBg} ${theme.textPrimary} text-xs outline-none`}
+                    />
+                    <button
+                      onClick={() => onClearSiteData?.(siteClearOrigin || activeOrigin)}
+                      className={`px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                    >
+                      Clear Site
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-2.5`}>
+                  <label className={`text-[11px] font-semibold uppercase tracking-wider ${theme.textMuted} block`}>
+                    Bookmarks & Browsing Data
                   </label>
                   <div className="flex flex-wrap gap-2">
+                    <label
+                      className={`cursor-pointer px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium flex items-center gap-1.5`}
+                    >
+                      <Upload className="w-3.5 h-3.5" style={{ color: accent.hex }} />
+                      <span>Import HTML Bookmarks</span>
+                      <input
+                        type="file"
+                        accept=".html,.htm"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') onImportBookmarks?.(reader.result);
+                          };
+                          reader.readAsText(file);
+                        }}
+                      />
+                    </label>
+                    <button
+                      onClick={onExportBookmarks}
+                      className={`px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                    >
+                      Export HTML Bookmarks
+                    </button>
                     <button
                       onClick={onClearHistory}
                       className={`px-3 py-2 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium flex items-center gap-1.5`}

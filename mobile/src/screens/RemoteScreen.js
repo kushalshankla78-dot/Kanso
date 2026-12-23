@@ -3,7 +3,13 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView } from 
 import { Ionicons } from '@expo/vector-icons';
 import GlassCard from '../components/GlassCard';
 
-export default function RemoteScreen({ workspaces, activeWorkspaceId, onSendCommand }) {
+export default function RemoteScreen({
+  workspaces,
+  activeWorkspaceId,
+  pcLocked = false,
+  desktopOnline = false,
+  onSendCommand,
+}) {
   const [urlInput, setUrlInput] = useState('');
 
   const handleOpenUrl = () => {
@@ -23,6 +29,41 @@ export default function RemoteScreen({ workspaces, activeWorkspaceId, onSendComm
 
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      {/* PC Browser Lock */}
+      <GlassCard>
+        <View style={styles.lockRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionLabel}>PC BROWSER LOCK</Text>
+            <Text style={styles.lockStatusText}>
+              {!desktopOnline
+                ? 'PC Offline'
+                : pcLocked
+                ? 'Locked — Tap to unlock PC'
+                : 'Unlocked — Tap to lock PC'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.lockBtn,
+              pcLocked ? styles.lockBtnUnlock : styles.lockBtnLock,
+              !desktopOnline && { opacity: 0.45 },
+            ]}
+            activeOpacity={0.85}
+            disabled={!desktopOnline}
+            onPress={() => onSendCommand(pcLocked ? 'unlock_browser' : 'lock_browser')}
+          >
+            <Ionicons
+              name={pcLocked ? 'lock-open' : 'lock-closed'}
+              size={16}
+              color="#ffffff"
+            />
+            <Text style={styles.lockBtnText}>
+              {pcLocked ? 'Unlock PC' : 'Lock PC'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </GlassCard>
+
       {/* Send URL to PC */}
       <GlassCard>
         <Text style={styles.sectionLabel}>OPEN ON PC SCREEN</Text>
@@ -152,4 +193,34 @@ const styles = StyleSheet.create({
   wsText: { color: '#d4d4d8', fontSize: 12, fontWeight: '500' },
   wsTextActive: { color: '#ffffff', fontWeight: '600' },
   emptyText: { color: '#71717a', fontSize: 12 },
+  lockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  lockStatusText: {
+    color: '#e4e4e7',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  lockBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  lockBtnLock: {
+    backgroundColor: '#ff453a',
+  },
+  lockBtnUnlock: {
+    backgroundColor: '#30d158',
+  },
+  lockBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });

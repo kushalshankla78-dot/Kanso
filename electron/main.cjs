@@ -1,10 +1,15 @@
-const { app, BrowserWindow, clipboard, components, ipcMain, Menu, session, shell, webContents } = require('electron');
+const { app, BrowserWindow, clipboard, components, desktopCapturer, ipcMain, Menu, safeStorage, session, shell, webContents } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
 const path = require('path');
 
 let mainWindow = null;
 let adBlockEnabled = true;
+const activeDownloadItems = new Map();
+const pendingPermissionResolvers = new Map();
+const pendingScreenShareResolvers = new Map();
+const allowedUnsafeHosts = new Set();
+const RISKY_EXTS = new Set(['.exe', '.msi', '.bat', '.cmd', '.ps1', '.vbs', '.scr', '.com', '.pif']);
 
 const CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -53,6 +58,7 @@ function mapInputToShortcut(input) {
 
   if (ctrl && shift && key === 't') return { action: 'reopen-closed-tab' };
   if (ctrl && shift && key === 'n') return { action: 'new-private-tab' };
+  if (ctrl && shift && key === 'l') return { action: 'lock-browser' };
   if (ctrl && shift && key === 'a') return { action: 'tab-search' };
   if (ctrl && shift && key === 'b') return { action: 'toggle-bookmarks-bar' };
   if (ctrl && shift && key === 'j') return { action: 'toggle-downloads' };
@@ -91,17 +97,68 @@ function attachSessionHandlers(ses) {
   ses.__kansoConfigured = true;
   ses.setUserAgent(CHROME_UA);
 
-  ses.setPermissionRequestHandler((_webContents, permission, callback) => {
-    const allowed = new Set([
-      'mediaKeySystem',
-      'media',
-      'fullscreen',
-      'notifications',
-      'clipboard-read',
-      'clipboard-sanitized-write',
-    ]);
-    callback(allowed.has(permission));
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission === 'fullscreen') return callback(true);
+    const promptable = new Set(['media', 'geolocation', 'notifications', 'clipboard-read', 'clipboard-sanitized-write']);
+    if (!promptable.has(permission)) return callback(false);
+
+    const reqUrl = details?.requestingUrl || wc?.getURL?.() || '';
+    let origin = reqUrl;
+    try {
+      origin = new URL(reqUrl).origin;
+    } catch {}
+
+    if (!mainWindow || mainWindow.isDestroyed()) return callback(false);
+
+    const reqId = `perm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const timer = setTimeout(() => {
+      if (pendingPermissionResolvers.has(reqId)) {
+        pendingPermissionResolvers.delete(reqId);
+        callback(false);
+      }
+    }, 30000);
+
+    pendingPermissionResolvers.set(reqId, (allowed) => {
+      clearTimeout(timer);
+      callback(Boolean(allowed));
+    });
+
+    mainWindow.webContents.send('kanso:permission-request', {
+      id: reqId,
+      origin,
+      permission,
+    });
   });
+
+  if (typeof ses.setDisplayMediaRequestHandler === 'function') {
+    ses.setDisplayMediaRequestHandler(async (_request, callback) => {
+      try {
+        const sources = await desktopCapturer.getSources({
+          types: ['screen', 'window'],
+          thumbnailSize: { width: 240, height: 150 },
+        });
+        if (!sources.length || !mainWindow || mainWindow.isDestroyed()) {
+          return callback({});
+        }
+        const reqId = `ss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        pendingScreenShareResolvers.set(reqId, (selectedId) => {
+          const picked = sources.find((s) => s.id === selectedId);
+          if (picked) callback({ video: picked, audio: 'loopback' });
+          else callback({});
+        });
+        mainWindow.webContents.send('kanso:screen-share-request', {
+          id: reqId,
+          sources: sources.map((s) => ({
+            id: s.id,
+            name: s.name,
+            thumbnail: s.thumbnail?.toDataURL?.() || '',
+          })),
+        });
+      } catch {
+        callback({});
+      }
+    });
+  }
 
   // Strip Electron token from sec-ch-ua headers so sites see standard Chrome
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
@@ -127,30 +184,58 @@ function attachSessionHandlers(ses) {
     }
   });
 
-  // Real Chrome-style Downloads tracking
+  // Real Chrome-style Downloads tracking with Speed, ETA, Pause/Resume/Cancel & Risky File Guard
   ses.on('will-download', (_event, item) => {
     const id = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const filename = item.getFilename();
+    const ext = path.extname(filename || '').toLowerCase();
+    const isRisky = RISKY_EXTS.has(ext);
     const downloadsDir = app.getPath('downloads');
     const savePath = path.join(downloadsDir, filename);
     item.setSavePath(savePath);
+    activeDownloadItems.set(id, item);
+
+    let lastBytes = 0;
+    let lastTime = Date.now();
+    let speedBps = 0;
 
     const emitState = (state) => {
+      const now = Date.now();
+      const receivedBytes = item.getReceivedBytes();
+      const totalBytes = item.getTotalBytes();
+      const dt = (now - lastTime) / 1000;
+      if (dt >= 0.35 && state === 'progressing') {
+        speedBps = Math.max(0, Math.round((receivedBytes - lastBytes) / dt));
+        lastBytes = receivedBytes;
+        lastTime = now;
+      }
+      const etaSeconds =
+        speedBps > 0 && totalBytes > receivedBytes
+          ? Math.round((totalBytes - receivedBytes) / speedBps)
+          : null;
+
       mainWindow?.webContents.send('kanso:download-update', {
         id,
         filename,
         url: item.getURL(),
         savePath: item.getSavePath(),
-        receivedBytes: item.getReceivedBytes(),
-        totalBytes: item.getTotalBytes(),
+        receivedBytes,
+        totalBytes,
         state,
+        isPaused: item.isPaused(),
+        speedBps,
+        etaSeconds,
+        isRisky,
         startedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       });
     };
 
     emitState('progressing');
     item.on('updated', (_e, state) => emitState(state));
-    item.once('done', (_e, state) => emitState(state));
+    item.once('done', (_e, state) => {
+      activeDownloadItems.delete(id);
+      emitState(state);
+    });
   });
 }
 
@@ -348,6 +433,112 @@ ipcMain.handle('download:open', async (_event, filePath) => {
 
 ipcMain.handle('download:show', (_event, filePath) => {
   if (filePath) shell.showItemInFolder(filePath);
+});
+
+ipcMain.handle('download:pause', (_event, id) => {
+  const item = activeDownloadItems.get(id);
+  if (item && !item.isPaused()) item.pause();
+  return Boolean(item?.isPaused());
+});
+
+ipcMain.handle('download:resume', (_event, id) => {
+  const item = activeDownloadItems.get(id);
+  if (item && item.canResume()) item.resume();
+  return Boolean(item && !item.isPaused());
+});
+
+ipcMain.handle('download:cancel', (_event, id) => {
+  const item = activeDownloadItems.get(id);
+  if (item) {
+    item.cancel();
+    activeDownloadItems.delete(id);
+  }
+  return true;
+});
+
+ipcMain.handle('vault:encrypt', (_event, plainText) => {
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      const buf = safeStorage.encryptString(String(plainText));
+      return { encrypted: true, data: buf.toString('base64') };
+    }
+  } catch {}
+  return { encrypted: false, data: String(plainText) };
+});
+
+ipcMain.handle('vault:decrypt', (_event, payload) => {
+  try {
+    if (payload?.encrypted && safeStorage.isEncryptionAvailable()) {
+      return safeStorage.decryptString(Buffer.from(payload.data, 'base64'));
+    }
+    return payload?.data || '';
+  } catch {
+    return '';
+  }
+});
+
+ipcMain.handle('permission:respond', (_event, { id, allow }) => {
+  const resolver = pendingPermissionResolvers.get(id);
+  if (resolver) {
+    pendingPermissionResolvers.delete(id);
+    resolver(Boolean(allow));
+  }
+  return true;
+});
+
+ipcMain.handle('screen-share:respond', (_event, { id, sourceId }) => {
+  const resolver = pendingScreenShareResolvers.get(id);
+  if (resolver) {
+    pendingScreenShareResolvers.delete(id);
+    resolver(sourceId || null);
+  }
+  return true;
+});
+
+ipcMain.handle('cert:allow-host', (_event, host) => {
+  if (host) allowedUnsafeHosts.add(String(host).toLowerCase());
+  return true;
+});
+
+ipcMain.handle('site:clear-data', async (_event, origin) => {
+  try {
+    const ses = session.fromPartition('persist:kanso');
+    if (origin) await ses.clearStorageData({ origin });
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+ipcMain.handle('data:clear-all', async () => {
+  try {
+    const ses = session.fromPartition('persist:kanso');
+    await ses.clearStorageData();
+    await ses.clearCache();
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+app.on('certificate-error', (event, wc, url, error, certificate, callback) => {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {}
+  if (host && allowedUnsafeHosts.has(host)) {
+    event.preventDefault();
+    return callback(true);
+  }
+  event.preventDefault();
+  callback(false);
+  mainWindow?.webContents.send('kanso:cert-error', {
+    webContentsId: wc?.id,
+    url,
+    host,
+    error,
+    issuer: certificate?.issuerName || 'Unknown Issuer',
+  });
 });
 
 // Handle Spotify OAuth PKCE popup inside Electron

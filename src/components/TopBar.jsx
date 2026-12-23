@@ -23,6 +23,9 @@ import {
   KeyRound,
   QrCode,
   Maximize2,
+  Minimize2,
+  Expand,
+  Lock,
   ArrowDownCircle,
 } from 'lucide-react';
 import KansoLogo from './KansoLogo';
@@ -56,6 +59,8 @@ export default function TopBar({
   onOpenPageTools,
   onBackContext,
   onToggleFullscreen,
+  isMaximized = false,
+  onLockBrowser,
   updateStatus,
   onInstallUpdate,
   onReplayIntro,
@@ -335,6 +340,14 @@ export default function TopBar({
           </button>
 
           <button
+            onClick={onLockBrowser}
+            title="Lock Browser (Ctrl+Shift+L) — Unlock from PC or Mobile"
+            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </button>
+
+          <button
             onClick={onOpenSettings}
             title="Control Center & Wallpapers"
             className={`w-8 h-8 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
@@ -350,7 +363,7 @@ export default function TopBar({
             className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
             title="Complete Fullscreen Mode (F11)"
           >
-            <Maximize2 className="w-3 h-3" />
+            <Expand className="w-3 h-3" />
           </button>
           <button
             onClick={() => window.kansoAPI?.minimize()}
@@ -362,9 +375,9 @@ export default function TopBar({
           <button
             onClick={() => window.kansoAPI?.maximize()}
             className={`w-7 h-7 rounded-full flex items-center justify-center transition ${theme.surfaceHover} ${theme.textMuted}`}
-            title="Maximize"
+            title={isMaximized ? 'Screen Small (Restore Window)' : 'Screen Big (Maximize Window)'}
           >
-            <Square className="w-3 h-3" />
+            {isMaximized ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
           </button>
           <button
             onClick={() => window.kansoAPI?.close()}

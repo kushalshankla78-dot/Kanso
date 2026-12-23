@@ -42,6 +42,31 @@ contextBridge.exposeInMainWorld('kansoAPI', {
   setAdBlock: (enabled) => ipcRenderer.invoke('adblock:set', enabled),
   openDownload: (filePath) => ipcRenderer.invoke('download:open', filePath),
   showDownloadInFolder: (filePath) => ipcRenderer.invoke('download:show', filePath),
+  pauseDownload: (id) => ipcRenderer.invoke('download:pause', id),
+  resumeDownload: (id) => ipcRenderer.invoke('download:resume', id),
+  cancelDownload: (id) => ipcRenderer.invoke('download:cancel', id),
+  encryptVault: (plainText) => ipcRenderer.invoke('vault:encrypt', plainText),
+  decryptVault: (payload) => ipcRenderer.invoke('vault:decrypt', payload),
+  onPermissionRequest: (cb) => {
+    const handler = (_event, req) => cb(req);
+    ipcRenderer.on('kanso:permission-request', handler);
+    return () => ipcRenderer.removeListener('kanso:permission-request', handler);
+  },
+  respondPermission: (id, allow) => ipcRenderer.invoke('permission:respond', { id, allow }),
+  onScreenShareRequest: (cb) => {
+    const handler = (_event, req) => cb(req);
+    ipcRenderer.on('kanso:screen-share-request', handler);
+    return () => ipcRenderer.removeListener('kanso:screen-share-request', handler);
+  },
+  respondScreenShare: (id, sourceId) => ipcRenderer.invoke('screen-share:respond', { id, sourceId }),
+  onCertError: (cb) => {
+    const handler = (_event, info) => cb(info);
+    ipcRenderer.on('kanso:cert-error', handler);
+    return () => ipcRenderer.removeListener('kanso:cert-error', handler);
+  },
+  allowUnsafeHost: (host) => ipcRenderer.invoke('cert:allow-host', host),
+  clearSiteData: (origin) => ipcRenderer.invoke('site:clear-data', origin),
+  clearAllSiteData: () => ipcRenderer.invoke('data:clear-all'),
   spotifyAuth: (authUrl, redirectUri) => ipcRenderer.invoke('spotify:auth', authUrl, redirectUri),
   clearPrivateSession: () => ipcRenderer.invoke('private:clear'),
 });

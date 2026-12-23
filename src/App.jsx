@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Minimize2 } from 'lucide-react';
+import { ArrowUp, Minimize2, Shield, Sparkles } from 'lucide-react';
 import {
   THEMES,
   ACCENTS,
@@ -49,6 +49,8 @@ import OfflineDinoGame from './components/OfflineDinoGame';
 import HorizontalTabBar from './components/HorizontalTabBar';
 import AuthModal from './components/AuthModal';
 import AdminModal from './components/AdminModal';
+import BrowserLockOverlay from './components/BrowserLockOverlay';
+import YouTubeFullscreenBar from './components/YouTubeFullscreenBar';
 import {
   SPOTIFY_REDIRECT_URI,
   PRESET_PLAYLISTS,
@@ -92,6 +94,11 @@ export default function App() {
   const [musicWidgetMode, setMusicWidgetMode] = useState(() => localStorage.getItem('kanso_music_widget') || 'spotify');
   const [tabLayout, setTabLayout] = useState(() => localStorage.getItem('kanso_tab_layout') || 'vertical');
   const [zenFullscreen, setZenFullscreen] = useState(false);
+  const [browserLocked, setBrowserLocked] = useState(() => localStorage.getItem('kanso_locked') === 'true');
+  const [lockPin, setLockPin] = useState(() => localStorage.getItem('kanso_lock_pin') || '');
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [modeTransition, setModeTransition] = useState(null); // 'to-private' | 'to-normal' | null
+  const [ytNowPlaying, setYtNowPlaying] = useState(null);
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle' });
   const [clockConfig, setClockConfig] = useState(() => {
     try {
@@ -104,6 +111,27 @@ export default function App() {
   const [sleepingTabs, setSleepingTabs] = useState(() => localStorage.getItem('kanso_sleeping_tabs') !== 'false');
   const [antiFingerprint, setAntiFingerprint] = useState(() => localStorage.getItem('kanso_anti_fp') !== 'false');
   const [cookieBlocker, setCookieBlocker] = useState(() => localStorage.getItem('kanso_cookie_block') !== 'false');
+  const [httpsOnly, setHttpsOnly] = useState(() => localStorage.getItem('kanso_https_only') !== 'false');
+  const [wipeOnExit, setWipeOnExit] = useState(() => localStorage.getItem('kanso_wipe_on_exit') === 'true');
+  const [siteZoomMap, setSiteZoomMap] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_site_zoom');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [permissionRules, setPermissionRules] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kanso_permissions');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [permissionPrompt, setPermissionPrompt] = useState(null);
+  const [screenSharePrompt, setScreenSharePrompt] = useState(null);
+  const [certError, setCertError] = useState(null);
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerArticle, setReaderArticle] = useState({ title: '', content: '', url: '' });
   const [passwordsOpen, setPasswordsOpen] = useState(false);
@@ -234,7 +262,125 @@ export default function App() {
   const isBookmarked = Boolean(
     activeTab && !isNewTab && bookmarks.some((b) => b.url === activeTab.url)
   );
-  const activeZoom = zoomMap[activeTab?.id] || 1.0;
+  const getHostKey = (u) => {
+    try {
+      return new URL(u).hostname.toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+  const activeHost = getHostKey(activeTab?.url);
+  const activeOrigin = (() => {
+    try {
+      return new URL(activeTab?.url || '').origin;
+    } catch {
+      return '';
+    }
+  })();
+  const activeZoom = zoomMap[activeTab?.id] || (activeHost ? siteZoomMap[activeHost] : null) || 1.0;
+  const prevPrivateRef = useRef(Boolean(activeTab?.isPrivate));
+  const vaultLoadedRef = useRef(false);
+
+  const upgradeHttpsIfNeeded = (rawUrl) => {
+    if (!httpsOnly || !rawUrl || !rawUrl.startsWith('http://')) return rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      if (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]') {
+        return rawUrl;
+      }
+      u.protocol = 'https:';
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  };
+
+  useEffect(() => {
+    localStorage.setItem('kanso_locked', String(browserLocked));
+  }, [browserLocked]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_lock_pin', lockPin);
+  }, [lockPin]);
+
+  useEffect(() => {
+    window.kansoAPI?.isMaximized?.().then((val) => setIsMaximized(Boolean(val))).catch(() => {});
+    return window.kansoAPI?.onMaximizedChange?.((val) => setIsMaximized(Boolean(val)));
+  }, []);
+
+  // Normal <-> Private mode switch animation
+  useEffect(() => {
+    const nextPriv = Boolean(activeTab?.isPrivate);
+    if (prevPrivateRef.current !== nextPriv) {
+      prevPrivateRef.current = nextPriv;
+      setModeTransition(nextPriv ? 'to-private' : 'to-normal');
+      const timer = setTimeout(() => setModeTransition(null), 680);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab?.isPrivate]);
+
+  // YouTube Now Playing live tracker when in Zen Fullscreen
+  useEffect(() => {
+    if (!zenFullscreen) {
+      setYtNowPlaying(null);
+      return;
+    }
+
+    let cancelled = false;
+    const pollYt = async () => {
+      const currentTabs = tabsRef.current || [];
+      const isYtUrl = (u = '') =>
+        /youtube\.com\/(watch|shorts)|youtu\.be\/|music\.youtube\.com/i.test(u);
+      const ytTab =
+        (activeTab && isYtUrl(activeTab.url) ? activeTab : null) ||
+        currentTabs.find((t) => isYtUrl(t.url));
+
+      if (!ytTab) {
+        if (!cancelled) setYtNowPlaying(null);
+        return;
+      }
+
+      const wv = webviewRefs.current[ytTab.id];
+      if (!wv || typeof wv.executeJavaScript !== 'function') return;
+
+      try {
+        const info = await wv.executeJavaScript(`(() => {
+          const v = document.querySelector('video');
+          const titleEl = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, .ytp-title-link, ytmusic-player-bar .title');
+          const chanEl = document.querySelector('#channel-name a, .ytd-channel-name a, ytmusic-player-bar .byline');
+          const title = (titleEl?.textContent || document.title || '').replace(/\\s*-\\s*YouTube$/i, '').trim();
+          const channel = (chanEl?.textContent || '').trim();
+          let videoId = '';
+          try {
+            const u = new URL(location.href);
+            videoId = u.searchParams.get('v') || '';
+          } catch {}
+          if (!v && !title) return null;
+          return {
+            title,
+            channel,
+            videoId,
+            isPlaying: v ? !v.paused && !v.ended : false,
+            currentTime: v ? v.currentTime || 0 : 0,
+            duration: v ? v.duration || 0 : 0,
+            muted: v ? Boolean(v.muted) : false,
+          };
+        })()`);
+        if (!cancelled) {
+          setYtNowPlaying(info ? { ...info, tabId: ytTab.id } : null);
+        }
+      } catch {
+        if (!cancelled) setYtNowPlaying(null);
+      }
+    };
+
+    pollYt();
+    const id = setInterval(pollYt, 1800);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [zenFullscreen, activeTab?.id, activeTab?.url]);
 
   useEffect(() => {
     localStorage.setItem('kanso_bookmarks', JSON.stringify(bookmarks));
@@ -322,8 +468,89 @@ export default function App() {
   }, [cookieBlocker]);
 
   useEffect(() => {
-    localStorage.setItem('kanso_passwords', JSON.stringify(passwords));
+    localStorage.setItem('kanso_https_only', String(httpsOnly));
+  }, [httpsOnly]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_wipe_on_exit', String(wipeOnExit));
+    if (!wipeOnExit) return;
+    const onUnload = () => {
+      localStorage.removeItem('kanso_local_history');
+      window.kansoAPI?.clearAllSiteData?.();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [wipeOnExit]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_site_zoom', JSON.stringify(siteZoomMap));
+  }, [siteZoomMap]);
+
+  useEffect(() => {
+    localStorage.setItem('kanso_permissions', JSON.stringify(permissionRules));
+  }, [permissionRules]);
+
+  // Encrypted Password Vault load & persist via Electron safeStorage
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const enc = localStorage.getItem('kanso_passwords_enc');
+        if (enc && window.kansoAPI?.decryptVault) {
+          const decrypted = await window.kansoAPI.decryptVault(JSON.parse(enc));
+          if (!cancelled && decrypted) {
+            setPasswords(JSON.parse(decrypted));
+          }
+        }
+      } catch {}
+      if (!cancelled) vaultLoadedRef.current = true;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!vaultLoadedRef.current) return;
+    const jsonStr = JSON.stringify(passwords);
+    if (window.kansoAPI?.encryptVault) {
+      window.kansoAPI.encryptVault(jsonStr).then((res) => {
+        if (res?.encrypted) {
+          localStorage.setItem('kanso_passwords_enc', JSON.stringify(res));
+          localStorage.removeItem('kanso_passwords');
+        } else {
+          localStorage.setItem('kanso_passwords', jsonStr);
+        }
+      }).catch(() => localStorage.setItem('kanso_passwords', jsonStr));
+    } else {
+      localStorage.setItem('kanso_passwords', jsonStr);
+    }
   }, [passwords]);
+
+  // Granular Permission Prompts, Screen Share Picker & SSL Cert Errors
+  useEffect(() => {
+    const offPerm = window.kansoAPI?.onPermissionRequest?.((req) => {
+      const saved = permissionRules[req.origin]?.[req.permission];
+      if (saved === 'allow') {
+        window.kansoAPI?.respondPermission?.(req.id, true);
+      } else if (saved === 'deny') {
+        window.kansoAPI?.respondPermission?.(req.id, false);
+      } else {
+        setPermissionPrompt(req);
+      }
+    });
+    const offShare = window.kansoAPI?.onScreenShareRequest?.((req) => {
+      setScreenSharePrompt(req);
+    });
+    const offCert = window.kansoAPI?.onCertError?.((info) => {
+      setCertError(info);
+    });
+    return () => {
+      offPerm?.();
+      offShare?.();
+      offCert?.();
+    };
+  }, [permissionRules]);
 
   useEffect(() => {
     localStorage.setItem('kanso_clipboard', JSON.stringify(clipboardHistory.slice(0, 15)));
@@ -629,9 +856,11 @@ export default function App() {
         workspaces,
         activeTabId,
         activeWorkspaceId,
+        locked: browserLocked,
+        hasPin: Boolean(lockPin),
       })
     );
-  }, [tabs, workspaces, activeTabId, activeWorkspaceId, backendOnline, mobileCount]);
+  }, [tabs, workspaces, activeTabId, activeWorkspaceId, backendOnline, mobileCount, browserLocked, lockPin]);
 
   // Listen for target="_blank" links from Electron main process
   useEffect(() => {
@@ -766,7 +995,8 @@ export default function App() {
     if (!activeTab || activeTab.url === 'kanso://newtab') return;
     const wv = webviewRefs.current[activeTab.id];
     if (!wv) return;
-    const curr = zoomMap[activeTab.id] || 1.0;
+    const host = getHostKey(activeTab.url);
+    const curr = zoomMap[activeTab.id] || (host ? siteZoomMap[host] : null) || 1.0;
     const next =
       mode === 'reset'
         ? 1.0
@@ -776,6 +1006,9 @@ export default function App() {
     try {
       wv.setZoomFactor(next);
       setZoomMap((prev) => ({ ...prev, [activeTab.id]: next }));
+      if (host) {
+        setSiteZoomMap((prev) => ({ ...prev, [host]: next }));
+      }
     } catch {}
   };
 
@@ -856,6 +1089,9 @@ export default function App() {
         });
         break;
       }
+      case 'lock-browser':
+        setBrowserLocked(true);
+        break;
       case 'toggle-downloads':
         toggleRightPanel('downloads');
         break;
@@ -923,8 +1159,10 @@ export default function App() {
     }
   };
 
-  const navigateActiveTab = (url) => {
+  const navigateActiveTab = (rawUrl) => {
     if (!activeTab) return;
+    const url = upgradeHttpsIfNeeded(rawUrl);
+    setCertError(null);
     updateTab(activeTab.id, { url, title: url === 'kanso://newtab' ? 'New Tab' : url });
     const wv = webviewRefs.current[activeTab.id];
     if (wv && url !== 'kanso://newtab' && typeof wv.loadURL === 'function') {
@@ -976,6 +1214,13 @@ export default function App() {
     };
 
     el.addEventListener('dom-ready', () => {
+      const host = getHostKey(el.getURL());
+      const savedZoom = host ? siteZoomMap[host] : null;
+      if (savedZoom && savedZoom !== 1.0) {
+        try {
+          el.setZoomFactor(savedZoom);
+        } catch {}
+      }
       if (cookieBlocker) {
         el.insertCSS(
           `#onetrust-banner-sdk, .fc-consent-root, [id*="cookie-banner"], [class*="cookie-banner"], [id*="CookieConsent"], .qc-cmp2-container, .adsbygoogle, ins.adsbygoogle, [id^="google_ads_iframe"] { display: none !important; }`
@@ -1164,6 +1409,10 @@ export default function App() {
       handleSpotifyControl(spotifyPlayback?.isPlaying ? 'pause' : 'play');
     } else if (action === 'spotify_next') {
       handleSpotifyControl('next');
+    } else if (action === 'lock_browser') {
+      setBrowserLocked(true);
+    } else if (action === 'unlock_browser') {
+      setBrowserLocked(false);
     }
   };
 
@@ -1486,6 +1735,8 @@ export default function App() {
           setZenFullscreen(true);
           window.kansoAPI?.setFullscreen?.(true);
         }}
+        isMaximized={isMaximized}
+        onLockBrowser={() => setBrowserLocked(true)}
         updateStatus={updateStatus}
         onInstallUpdate={() => window.kansoAPI?.installUpdate?.()}
         onReplayIntro={() => setShowOpening(true)}
@@ -1853,6 +2104,57 @@ export default function App() {
         onCheckForUpdates={() => window.kansoAPI?.checkForUpdates?.()}
         geminiKey={geminiKey}
         onChangeGeminiKey={setGeminiKey}
+        lockPin={lockPin}
+        onChangeLockPin={setLockPin}
+        onLockNow={() => setBrowserLocked(true)}
+        httpsOnly={httpsOnly}
+        onToggleHttpsOnly={setHttpsOnly}
+        wipeOnExit={wipeOnExit}
+        onToggleWipeOnExit={setWipeOnExit}
+        activeOrigin={activeOrigin}
+        onClearSiteData={(origin) => {
+          if (origin) window.kansoAPI?.clearSiteData?.(origin);
+        }}
+        onImportBookmarks={(html) => {
+          try {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const links = Array.from(doc.querySelectorAll('a[href]'));
+            const imported = links
+              .filter((a) => /^https?:\/\//i.test(a.getAttribute('href') || ''))
+              .map((a, idx) => {
+                const parentDl = a.closest('dl');
+                const h3 = parentDl?.previousElementSibling?.tagName === 'H3'
+                  ? parentDl.previousElementSibling.textContent?.trim()
+                  : '';
+                return {
+                  id: `bm-imp-${Date.now()}-${idx}`,
+                  url: a.getAttribute('href'),
+                  title: a.textContent?.trim() || a.getAttribute('href'),
+                  folder: h3 && h3 !== 'Bookmarks Bar' ? h3 : undefined,
+                  favicon: '',
+                };
+              });
+            if (imported.length) {
+              setBookmarks((prev) => {
+                const existing = new Set(prev.map((b) => b.url));
+                return [...prev, ...imported.filter((b) => !existing.has(b.url))];
+              });
+            }
+          } catch {}
+        }}
+        onExportBookmarks={() => {
+          const rows = bookmarks
+            .map((b) => `    <DT><A HREF="${b.url}">${b.title || b.url}</A>`)
+            .join('\n');
+          const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Kanso Bookmarks</TITLE>\n<H1>Kanso Bookmarks</H1>\n<DL><p>\n${rows}\n</DL><p>`;
+          const blob = new Blob([html], { type: 'text/html' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'kanso-bookmarks.html';
+          a.click();
+          URL.revokeObjectURL(url);
+        }}
       />
 
       <HistoryModal
@@ -1938,6 +2240,219 @@ export default function App() {
         onClose={() => setAdminOpen(false)}
         theme={theme}
         accent={accent}
+      />
+
+      <YouTubeFullscreenBar
+        visible={zenFullscreen && Boolean(ytNowPlaying)}
+        theme={theme}
+        accent={accent}
+        ytNowPlaying={ytNowPlaying}
+        onTogglePlay={() => {
+          const wv = webviewRefs.current[ytNowPlaying?.tabId];
+          wv?.executeJavaScript(
+            '(() => { const v = document.querySelector("video"); if (v) { if (v.paused) v.play(); else v.pause(); return !v.paused; } return false; })()'
+          )
+            .then((playing) => setYtNowPlaying((p) => (p ? { ...p, isPlaying: Boolean(playing) } : p)))
+            .catch(() => {});
+        }}
+        onSeekDelta={(delta) => {
+          const wv = webviewRefs.current[ytNowPlaying?.tabId];
+          wv?.executeJavaScript(
+            `(() => { const v = document.querySelector("video"); if (v) { v.currentTime = Math.max(0, (v.currentTime || 0) + ${delta}); return v.currentTime; } return 0; })()`
+          )
+            .then((t) => setYtNowPlaying((p) => (p ? { ...p, currentTime: Number(t) || 0 } : p)))
+            .catch(() => {});
+        }}
+        onToggleMute={() => {
+          const wv = webviewRefs.current[ytNowPlaying?.tabId];
+          wv?.executeJavaScript(
+            '(() => { const v = document.querySelector("video"); if (v) { v.muted = !v.muted; return v.muted; } return false; })()'
+          )
+            .then((muted) => setYtNowPlaying((p) => (p ? { ...p, muted: Boolean(muted) } : p)))
+            .catch(() => {});
+        }}
+        onFocusTab={() => {
+          if (ytNowPlaying?.tabId) setActiveTabId(ytNowPlaying.tabId);
+        }}
+      />
+
+      {modeTransition && (
+        <div
+          className="fixed inset-0 z-[90] pointer-events-none flex items-center justify-center animate-mode-switch"
+          style={{
+            background:
+              modeTransition === 'to-private'
+                ? 'radial-gradient(circle at center, rgba(191,90,242,0.38) 0%, rgba(18,10,36,0.78) 65%, rgba(5,7,13,0.9) 100%)'
+                : 'radial-gradient(circle at center, rgba(10,132,255,0.32) 0%, rgba(10,20,38,0.68) 65%, rgba(5,7,13,0.85) 100%)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+          }}
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div
+              className="w-16 h-16 rounded-3xl flex items-center justify-center shadow-2xl border border-white/20"
+              style={{
+                backgroundColor: modeTransition === 'to-private' ? '#bf5af2' : accent.hex,
+              }}
+            >
+              {modeTransition === 'to-private' ? (
+                <Shield className="w-8 h-8 text-white" />
+              ) : (
+                <Sparkles className="w-8 h-8 text-white" />
+              )}
+            </div>
+            <span className="text-sm font-semibold tracking-wide text-white">
+              {modeTransition === 'to-private' ? 'Private Mode' : 'Normal Mode'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {permissionPrompt && (
+        <div
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-[80] w-[min(92vw,420px)] rounded-2xl border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border p-3.5 shadow-2xl animate-slide-up`}
+        >
+          <p className={`text-xs font-semibold ${theme.textPrimary}`}>
+            {permissionPrompt.origin} wants to use: {permissionPrompt.permission}
+          </p>
+          <div className="flex items-center gap-2 mt-2.5">
+            <button
+              onClick={() => {
+                window.kansoAPI?.respondPermission?.(permissionPrompt.id, true);
+                setPermissionRules((prev) => ({
+                  ...prev,
+                  [permissionPrompt.origin]: {
+                    ...(prev[permissionPrompt.origin] || {}),
+                    [permissionPrompt.permission]: 'allow',
+                  },
+                }));
+                setPermissionPrompt(null);
+              }}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white"
+              style={{ backgroundColor: accent.hex }}
+            >
+              Always Allow
+            </button>
+            <button
+              onClick={() => {
+                window.kansoAPI?.respondPermission?.(permissionPrompt.id, true);
+                setPermissionPrompt(null);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[11px] border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary}`}
+            >
+              Allow Once
+            </button>
+            <button
+              onClick={() => {
+                window.kansoAPI?.respondPermission?.(permissionPrompt.id, false);
+                setPermissionRules((prev) => ({
+                  ...prev,
+                  [permissionPrompt.origin]: {
+                    ...(prev[permissionPrompt.origin] || {}),
+                    [permissionPrompt.permission]: 'deny',
+                  },
+                }));
+                setPermissionPrompt(null);
+              }}
+              className="px-3 py-1.5 rounded-xl text-[11px] border border-rose-500/30 bg-rose-500/10 text-rose-400"
+            >
+              Block
+            </button>
+          </div>
+        </div>
+      )}
+
+      {screenSharePrompt && (
+        <div className="fixed inset-0 z-[85] bg-black/55 backdrop-blur-md flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-lg rounded-3xl border ${theme.border} ${theme.sidebarBg} ${theme.glassClass} glass-prism-border p-5 space-y-4`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className={`text-sm font-semibold ${theme.textPrimary}`}>Choose Screen or Window to Share</h3>
+              <button
+                onClick={() => {
+                  window.kansoAPI?.respondScreenShare?.(screenSharePrompt.id, null);
+                  setScreenSharePrompt(null);
+                }}
+                className={`text-xs ${theme.textMuted}`}
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
+              {(screenSharePrompt.sources || []).map((src) => (
+                <button
+                  key={src.id}
+                  onClick={() => {
+                    window.kansoAPI?.respondScreenShare?.(screenSharePrompt.id, src.id);
+                    setScreenSharePrompt(null);
+                  }}
+                  className={`p-2 rounded-2xl border ${theme.border} ${theme.surfaceBg} ${theme.surfaceHover} text-left space-y-1.5`}
+                >
+                  {src.thumbnail && (
+                    <img src={src.thumbnail} alt="" className="w-full h-24 object-cover rounded-xl" />
+                  )}
+                  <p className={`text-[11px] font-medium truncate ${theme.textPrimary}`}>{src.name}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {certError && (
+        <div className="fixed inset-0 z-[82] bg-rose-950/85 backdrop-blur-xl flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-3xl border border-rose-500/40 bg-zinc-950/90 p-6 space-y-3 text-center shadow-2xl">
+            <h3 className="text-base font-bold text-rose-400">Your connection is not private</h3>
+            <p className="text-xs text-zinc-300">
+              Attackers might be trying to steal your information from{' '}
+              <span className="font-mono text-white">{certError.host || certError.url}</span>.
+            </p>
+            <p className="text-[11px] font-mono text-rose-300/80">
+              {certError.error} ({certError.issuer})
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                onClick={() => {
+                  setCertError(null);
+                  webviewRefs.current[activeTab?.id]?.goBack?.();
+                }}
+                className="px-4 py-2 rounded-full text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500"
+              >
+                Back to Safety
+              </button>
+              <button
+                onClick={async () => {
+                  const host = certError.host;
+                  const targetUrl = certError.url;
+                  setCertError(null);
+                  await window.kansoAPI?.allowUnsafeHost?.(host);
+                  if (targetUrl) webviewRefs.current[activeTab?.id]?.loadURL?.(targetUrl);
+                }}
+                className="px-4 py-2 rounded-full text-xs font-medium text-rose-300 border border-rose-500/40 hover:bg-rose-500/15"
+              >
+                Proceed Anyway (Unsafe)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BrowserLockOverlay
+        isLocked={browserLocked}
+        theme={theme}
+        accent={accent}
+        hasPin={Boolean(lockPin)}
+        onVerifyPin={(attempt) => {
+          if (attempt === lockPin) {
+            setBrowserLocked(false);
+            return true;
+          }
+          return false;
+        }}
+        onUnlockNoPin={() => setBrowserLocked(false)}
+        mobileCount={mobileCount}
+        backendOnline={backendOnline}
       />
     </div>
   );

@@ -338,6 +338,8 @@ async def websocket_endpoint(ws: WebSocket, role: str, token: str = Query(defaul
                     "workspaces": data.get("workspaces", [])[:20],
                     "activeTabId": data.get("activeTabId"),
                     "activeWorkspaceId": data.get("activeWorkspaceId"),
+                    "locked": bool(data.get("locked", False)),
+                    "hasPin": bool(data.get("hasPin", False)),
                 }
                 await hub.broadcast(
                     user_id,

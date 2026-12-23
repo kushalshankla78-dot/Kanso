@@ -363,6 +363,8 @@ export default function App() {
                   <RemoteScreen
                     workspaces={pcState.workspaces}
                     activeWorkspaceId={pcState.activeWorkspaceId}
+                    pcLocked={Boolean(pcState?.locked)}
+                    desktopOnline={desktopOnline}
                     onSendCommand={sendCommand}
                   />
                 )}
