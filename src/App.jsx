@@ -449,11 +449,21 @@ export default function App() {
   }, [clockConfig]);
 
   useEffect(() => {
+    window.kansoAPI?.getUpdaterStatus?.().then((s) => {
+      if (s && s.state && s.state !== 'idle') setUpdateStatus(s);
+    }).catch(() => {});
     const off = window.kansoAPI?.onUpdaterStatus?.((payload) => {
       if (payload) setUpdateStatus(payload);
     });
     return () => off?.();
   }, []);
+
+  useEffect(() => {
+    if (updateStatus?.state === 'up-to-date' || updateStatus?.state === 'error') {
+      const t = setTimeout(() => setUpdateStatus({ state: 'idle' }), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [updateStatus?.state]);
 
   useEffect(() => {
     localStorage.setItem('kanso_sleeping_tabs', String(sleepingTabs));
@@ -2102,6 +2112,8 @@ export default function App() {
         onClearDownloads={() => setDownloads([])}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onCheckForUpdates={() => window.kansoAPI?.checkForUpdates?.()}
+        updateStatus={updateStatus}
+        onInstallUpdate={() => window.kansoAPI?.installUpdate?.()}
         geminiKey={geminiKey}
         onChangeGeminiKey={setGeminiKey}
         lockPin={lockPin}

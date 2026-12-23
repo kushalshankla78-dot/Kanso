@@ -5,6 +5,7 @@ const path = require('path');
 
 let mainWindow = null;
 let adBlockEnabled = true;
+let lastUpdaterStatus = { state: 'idle' };
 const activeDownloadItems = new Map();
 const pendingPermissionResolvers = new Map();
 const pendingScreenShareResolvers = new Map();
@@ -385,12 +386,22 @@ ipcMain.handle('window:set-fullscreen', (_e, flag) => {
   mainWindow.setFullScreen(Boolean(flag));
   return mainWindow.isFullScreen();
 });
+ipcMain.handle('updater:get-status', () => lastUpdaterStatus);
+
 ipcMain.handle('updater:check', async () => {
-  if (!app.isPackaged) return { status: 'dev' };
+  if (!app.isPackaged) {
+    lastUpdaterStatus = { state: 'error', message: 'Auto-update only runs in installed app' };
+    mainWindow?.webContents.send('kanso:updater-status', lastUpdaterStatus);
+    return lastUpdaterStatus;
+  }
   try {
+    lastUpdaterStatus = { state: 'checking' };
+    mainWindow?.webContents.send('kanso:updater-status', lastUpdaterStatus);
     await autoUpdater.checkForUpdatesAndNotify();
     return { status: 'checking' };
-  } catch {
+  } catch (err) {
+    lastUpdaterStatus = { state: 'error', message: err?.message || 'Update check failed' };
+    mainWindow?.webContents.send('kanso:updater-status', lastUpdaterStatus);
     return { status: 'error' };
   }
 });
@@ -595,10 +606,18 @@ app.whenReady().then(async () => {
   createWindow();
 
   if (app.isPackaged) {
-    const sendUpdater = (payload) => mainWindow?.webContents.send('kanso:updater-status', payload);
+    const sendUpdater = (payload) => {
+      lastUpdaterStatus = payload;
+      mainWindow?.webContents.send('kanso:updater-status', payload);
+    };
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.on('checking-for-update', () => sendUpdater({ state: 'checking' }));
     autoUpdater.on('update-available', (info) =>
       sendUpdater({ state: 'downloading', version: info?.version || '', percent: 0 })
+    );
+    autoUpdater.on('update-not-available', () =>
+      sendUpdater({ state: 'up-to-date', version: app.getVersion() })
     );
     autoUpdater.on('download-progress', (p) =>
       sendUpdater({
@@ -610,8 +629,15 @@ app.whenReady().then(async () => {
     autoUpdater.on('update-downloaded', (info) =>
       sendUpdater({ state: 'ready', version: info?.version || '', percent: 100 })
     );
-    autoUpdater.on('error', () => sendUpdater({ state: 'idle' }));
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    autoUpdater.on('error', (err) =>
+      sendUpdater({ state: 'error', message: err?.message || 'Update check failed' })
+    );
+
+    mainWindow?.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+      }, 1500);
+    });
   }
 
   app.on('activate', () => {

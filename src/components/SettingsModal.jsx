@@ -85,6 +85,8 @@ export default function SettingsModal({
   onClearDownloads,
   onOpenShortcuts,
   onCheckForUpdates,
+  updateStatus,
+  onInstallUpdate,
   geminiKey,
   onChangeGeminiKey,
   lockPin = '',
@@ -574,17 +576,52 @@ export default function SettingsModal({
                 <div className={`p-4 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between gap-3`}>
                   <div>
                     <p className={`text-xs font-semibold ${theme.textPrimary}`}>Kanso Password Vault</p>
-                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
-                  <div>
-                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
-                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-2`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                      <p className={`text-[11px] ${theme.textMuted}`}>
+                        {updateStatus?.state === 'checking'
+                          ? 'Checking GitHub Releases for updates...'
+                          : updateStatus?.state === 'downloading'
+                          ? `Downloading update (${updateStatus.percent || 0}%)...`
+                          : updateStatus?.state === 'ready'
+                          ? 'Update downloaded and ready to install!'
+                          : updateStatus?.state === 'up-to-date'
+                          ? `You are on the latest version (${updateStatus.version || ''})`
+                          : updateStatus?.state === 'error'
+                          ? updateStatus.message || 'Could not check for updates'
+                          : 'Check for the latest Kanso release'}
+                      </p>
+                    </div>
+                    {updateStatus?.state === 'ready' ? (
+                      <button
+                        onClick={() => onInstallUpdate?.()}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white"
+                        style={{ backgroundColor: '#30d158' }}
+                      >
+                        Restart to Update
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onCheckForUpdates?.()}
+                        className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                      >
+                        {updateStatus?.state === 'checking' ? 'Checking...' : 'Check Now'}
+                      </button>
+                    )}
                   </div>
-                  <button
-                    onClick={() => onCheckForUpdates?.()}
-                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
-                  >
-                    Check Now
-                  </button>
+                  {updateStatus?.state === 'downloading' && (
+                    <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, updateStatus.percent || 0))}%`,
+                          backgroundColor: accent.hex,
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <p className={`text-[11px] ${theme.textMuted}`}>
@@ -766,17 +803,52 @@ export default function SettingsModal({
                 <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
                   <div>
                     <p className={`text-xs font-semibold ${theme.textPrimary}`}>Keyboard Shortcuts</p>
-                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
-                  <div>
-                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
-                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                    <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-2`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                      <p className={`text-[11px] ${theme.textMuted}`}>
+                        {updateStatus?.state === 'checking'
+                          ? 'Checking GitHub Releases for updates...'
+                          : updateStatus?.state === 'downloading'
+                          ? `Downloading update (${updateStatus.percent || 0}%)...`
+                          : updateStatus?.state === 'ready'
+                          ? 'Update downloaded and ready to install!'
+                          : updateStatus?.state === 'up-to-date'
+                          ? `You are on the latest version (${updateStatus.version || ''})`
+                          : updateStatus?.state === 'error'
+                          ? updateStatus.message || 'Could not check for updates'
+                          : 'Check for the latest Kanso release'}
+                      </p>
+                    </div>
+                    {updateStatus?.state === 'ready' ? (
+                      <button
+                        onClick={() => onInstallUpdate?.()}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white"
+                        style={{ backgroundColor: '#30d158' }}
+                      >
+                        Restart to Update
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onCheckForUpdates?.()}
+                        className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                      >
+                        {updateStatus?.state === 'checking' ? 'Checking...' : 'Check Now'}
+                      </button>
+                    )}
                   </div>
-                  <button
-                    onClick={() => onCheckForUpdates?.()}
-                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
-                  >
-                    Check Now
-                  </button>
+                  {updateStatus?.state === 'downloading' && (
+                    <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, updateStatus.percent || 0))}%`,
+                          backgroundColor: accent.hex,
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <p className={`text-[11px] ${theme.textMuted}`}>View all Chrome-style shortcuts (Ctrl+/)</p>
@@ -793,17 +865,52 @@ export default function SettingsModal({
                   </button>
                 </div>
 
-                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} flex items-center justify-between`}>
-                  <div>
-                    <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
-                    <p className={`text-[11px] ${theme.textMuted}`}>Check for the latest Kanso release</p>
+                <div className={`p-3.5 rounded-2xl border ${theme.border} ${theme.surfaceBg} space-y-2`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className={`text-xs font-semibold ${theme.textPrimary}`}>App Updates</p>
+                      <p className={`text-[11px] ${theme.textMuted}`}>
+                        {updateStatus?.state === 'checking'
+                          ? 'Checking GitHub Releases for updates...'
+                          : updateStatus?.state === 'downloading'
+                          ? `Downloading update (${updateStatus.percent || 0}%)...`
+                          : updateStatus?.state === 'ready'
+                          ? 'Update downloaded and ready to install!'
+                          : updateStatus?.state === 'up-to-date'
+                          ? `You are on the latest version (${updateStatus.version || ''})`
+                          : updateStatus?.state === 'error'
+                          ? updateStatus.message || 'Could not check for updates'
+                          : 'Check for the latest Kanso release'}
+                      </p>
+                    </div>
+                    {updateStatus?.state === 'ready' ? (
+                      <button
+                        onClick={() => onInstallUpdate?.()}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white"
+                        style={{ backgroundColor: '#30d158' }}
+                      >
+                        Restart to Update
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onCheckForUpdates?.()}
+                        className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
+                      >
+                        {updateStatus?.state === 'checking' ? 'Checking...' : 'Check Now'}
+                      </button>
+                    )}
                   </div>
-                  <button
-                    onClick={() => onCheckForUpdates?.()}
-                    className={`px-3 py-1.5 rounded-xl border ${theme.border} ${theme.surfaceHover} ${theme.textPrimary} text-xs font-medium`}
-                  >
-                    Check Now
-                  </button>
+                  {updateStatus?.state === 'downloading' && (
+                    <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, updateStatus.percent || 0))}%`,
+                          backgroundColor: accent.hex,
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <p className={`text-[11px] ${theme.textMuted}`}>

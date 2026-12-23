@@ -160,13 +160,40 @@ export default function TopBar({
 
         {/* Right: Update Indicator + Feature Capsules + Window Orbs */}
         <div className="no-drag flex items-center gap-1.5">
+          {updateStatus?.state === 'checking' && (
+            <div
+              className={`px-2.5 h-7 rounded-full border ${theme.border} ${theme.surfaceBg} flex items-center gap-1.5 text-[10px] font-medium ${theme.textMuted}`}
+              title="Checking GitHub Releases for Kanso updates"
+            >
+              <RotateCw className="w-3 h-3 animate-spin" style={{ color: accent.hex }} />
+              <span>Checking...</span>
+            </div>
+          )}
           {updateStatus?.state === 'downloading' && (
             <div
-              className={`px-2.5 h-7 rounded-full border ${theme.border} ${theme.surfaceBg} flex items-center gap-1.5 text-[10px] font-medium ${theme.textPrimary}`}
+              className={`px-2.5 h-7 rounded-full border ${theme.border} ${theme.surfaceBg} flex items-center gap-2 text-[10px] font-medium ${theme.textPrimary}`}
               title="Downloading Kanso update in background"
             >
-              <ArrowDownCircle className="w-3 h-3 animate-bounce" style={{ color: accent.hex }} />
-              <span>Updating {updateStatus.percent || 0}%</span>
+              <ArrowDownCircle className="w-3 h-3 animate-bounce shrink-0" style={{ color: accent.hex }} />
+              <div className="flex flex-col gap-0.5 min-w-[82px]">
+                <div className="flex items-center justify-between gap-1 leading-none">
+                  <span>Updating {updateStatus.percent || 0}%</span>
+                  {updateStatus.bytesPerSecond > 0 && (
+                    <span className={`text-[9px] ${theme.textMuted}`}>
+                      {(updateStatus.bytesPerSecond / (1024 * 1024)).toFixed(1)}MB/s
+                    </span>
+                  )}
+                </div>
+                <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, updateStatus.percent || 0))}%`,
+                      backgroundColor: accent.hex,
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           )}
           {updateStatus?.state === 'ready' && (
@@ -179,6 +206,22 @@ export default function TopBar({
               <ArrowDownCircle className="w-3 h-3" />
               <span>Restart to Update</span>
             </button>
+          )}
+          {updateStatus?.state === 'up-to-date' && (
+            <div
+              className={`px-2.5 h-7 rounded-full border ${theme.border} ${theme.surfaceBg} flex items-center gap-1 text-[10px] font-medium text-emerald-400`}
+              title={`Kanso ${updateStatus.version || ''} is up to date`}
+            >
+              <span>Up to date</span>
+            </div>
+          )}
+          {updateStatus?.state === 'error' && (
+            <div
+              className="px-2.5 h-7 rounded-full border border-amber-500/30 bg-amber-500/10 flex items-center gap-1 text-[10px] font-medium text-amber-300 max-w-[140px] truncate"
+              title={updateStatus.message || 'Update check failed'}
+            >
+              <span className="truncate">{updateStatus.message || 'Update failed'}</span>
+            </div>
           )}
           {!isNewTab && (
             <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full border ${theme.border} ${theme.surfaceBg}`}>

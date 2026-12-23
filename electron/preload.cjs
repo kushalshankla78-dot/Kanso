@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('kansoAPI', {
   close: () => ipcRenderer.send('window:close'),
   setFullscreen: (flag) => ipcRenderer.invoke('window:set-fullscreen', flag),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  getUpdaterStatus: () => ipcRenderer.invoke('updater:get-status'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   onUpdaterStatus: (cb) => {
     const handler = (_event, payload) => cb(payload);
